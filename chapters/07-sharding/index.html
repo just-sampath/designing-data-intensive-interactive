@@ -1,0 +1,851 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarworks: learn database sharding by running a sweet plant</title>
+<meta name="description" content="Hands-on lessons in sharding: key ranges, hashing, consistent hashing, hot keys, rebalancing, request routing and secondary indexes, taught with live simulations.">
+<meta name="theme-color" content="#5A2B72">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 68'%3E%3Crect x='6' y='14' width='38' height='50' rx='9' fill='%23fff'/%3E%3Crect x='8' y='34' width='34' height='28' rx='7' fill='%23FF6FAE'/%3E%3Ccircle cx='18' cy='50' r='6' fill='%23FFD22E'/%3E%3Ccircle cx='32' cy='46' r='6' fill='%232B73FF'/%3E%3Crect x='6' y='14' width='38' height='50' rx='9' fill='none' stroke='%2335104A' stroke-width='4'/%3E%3Crect x='7' y='4' width='36' height='12' rx='4' fill='%23C90F45' stroke='%2335104A' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chango&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/plant.css">
+<link rel="stylesheet" href="css/machines.css">
+</head>
+<body>
+<a class="skip" href="#floor">Skip to the lesson</a>
+<header class="belt" id="belt">
+  <h1 class="brand"><a href="#start">Jarworks<span class="vh">, a hands-on guide to database sharding</span></a></h1>
+  <a class="belt-home" href="../../index.html">All chapters</a>
+  <nav class="belt-nav" aria-label="Stations"><ol id="belt-jars"></ol></nav>
+  <button type="button" class="belt-btn belt-map" id="open-map" aria-haspopup="dialog"><span id="map-label">Plant map</span></button>
+  <button type="button" class="belt-btn" id="open-pace" aria-haspopup="dialog"><span id="pace-label">Full tour</span></button>
+</header>
+<noscript><p class="noscript">The machines on this site need JavaScript. Turn it on to run the plant.</p></noscript>
+<main id="floor">
+
+<section class="room room--start" id="start" data-title="Start">
+  <div class="hero">
+    <div class="hero-say">
+      <h2 tabindex="-1">Your database is one jar. The sweets keep coming.</h2>
+      <p>Sharding means splitting one big dataset across many machines. Learn it here by running the plant: every sweet is a record, every jar is a shard, and you decide which sweet goes where.</p>
+      <p class="hero-go"><a class="btn btn--go" id="go" href="#s1">Start at station 1</a></p>
+    </div>
+    <div class="hero-line">
+      <canvas id="hero-canvas" role="img" aria-label="A conveyor belt dropping sweets into glass jars. Each jar empties at a fixed speed, so a jar that receives too many sweets overflows."></canvas>
+      <div class="hero-desk" id="hero-desk"></div>
+      <p class="hero-note" id="hero-note" role="status"></p>
+    </div>
+  </div>
+
+  <div class="start-pick" id="pick">
+    <h3>How long have you got?</h3>
+    <div class="pick-row" id="pace-inline"></div>
+  </div>
+
+  <div class="start-map">
+    <h3>Fourteen stations, one line</h3>
+    <p>Go in order, or open any jar. A jar fills when you seal its station. If you already know a topic, take its short test and move on.</p>
+    <ol class="shelf" id="shelf"></ol>
+    <p class="sheet-link"><a href="#sheet">Recipe card: the whole topic in two minutes</a></p>
+  </div>
+
+  <div class="key-strip">
+    <h3>What the toys stand for</h3>
+    <dl>
+      <div><dt>Sweet</dt><dd>One record: a row, a document, a key with its value.</dd></div>
+      <div><dt>Stamp on the wrapper</dt><dd>The partition key, the field that decides which jar a record goes in.</dd></div>
+      <div><dt>Jar</dt><dd>One shard. It holds a slice of the data and nothing else.</dd></div>
+      <div><dt>Rack</dt><dd>One machine, also called a node. A rack usually holds several jars.</dd></div>
+    </dl>
+    <p class="limits"><strong>Where the toy stops being true:</strong> a glass jar only gets full. A shard can run out of two separate things, disk space and the ability to keep up with requests. Each machine here says which one its jars are showing. Real shards are also copied to other machines for safety, which we leave out after station 1 to keep the picture clear.</p>
+  </div>
+</section>
+
+<section class="room wall-1" id="s1" data-n="1" data-title="One jar or many?" data-short="Why split" data-full="8" data-quick="5" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 1 of 14</p>
+      <h2 tabindex="-1">One jar or many?</h2>
+      <p class="room-q">When does a database need sharding, and what does it cost you?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>You have probably run one Postgres or MySQL box behind an API. That is a single jar, and it goes further than most people expect. Load it up below and find out what finally breaks it.</p></div>
+    <div id="m-load"></div>
+    <div class="quiz" data-q="reads"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Copying and splitting solve different problems</h3>
+        <p><dfn>Replication</dfn> keeps the <em>same</em> data on several machines. More copies means more places to read from, and a spare when one machine dies. But every copy has to apply every write, so <strong>copies never add room for writes</strong>. Give a database that is drowning in writes five replicas, and you have six databases drowning.</p>
+        <p><dfn>Sharding</dfn> gives each machine <em>different</em> data. A record belongs to exactly one shard, so each write lands in one place. You end up with a row of small, complete databases, each with its own tables and indexes. If the work divides evenly, four machines hold about four times the data and take about four times the writes.</p>
+        <p>Growing by adding ordinary machines, instead of buying one bigger machine, is called <dfn>scaling out</dfn>. Sharding is the main tool for it.</p>
+        <p><strong>So shard when the data or the writes outgrow one machine.</strong> When only the reads are heavy, replicas or a cache will usually do.</p>
+      </div>
+      <figure class="fig" data-fig="copysplit"><figcaption>Three machines each time. On top, every write is done three times. Below, each write is done once, by whoever owns that record.</figcaption></figure>
+    </div>
+    <div class="row">
+      <div class="talk">
+        <h3>The partition key decides everything</h3>
+        <p>To split records you need a rule, and the rule needs something to look at. That is the <dfn>partition key</dfn>: a field you choose, such as the customer ID. All records with the same key value live in the same shard. It does not have to be the primary key. An orders table can be identified by order ID and split by customer ID.</p>
+        <p>This one choice draws a line through your queries. <strong>A query that names the partition key opens one jar. Any other query has to open them all</strong>, because the database cannot know where the matches are.</p>
+      </div>
+      <figure class="fig"><pre class="code" tabindex="0"><i>-- orders, sharded by customer_id</i>
+
+<b>-- opens 1 jar</b>
+SELECT * FROM orders
+WHERE customer_id = 88;
+
+<b>-- opens every jar</b>
+SELECT * FROM orders
+WHERE order_id = 5120;
+
+<b>-- opens every jar</b>
+SELECT * FROM orders
+WHERE status = 'late';</pre><figcaption>The same table and the same data. Only the first query is cheap.</figcaption></figure>
+    </div>
+    <div class="bill">
+      <h3>What one machine was giving you for free</h3>
+      <div class="tbl" tabindex="0" role="region" aria-label="What changes when you split a database"><table class="tidy"><thead><tr><th scope="col">You want to</th><th scope="col">On one machine</th><th scope="col">After splitting</th></tr></thead><tbody>
+        <tr><th scope="row">Search by any column</th><td>Add an index.</td><td>Quick by partition key. Otherwise ask every jar.</td></tr>
+        <tr><th scope="row">Join orders to customers</th><td>The database does it.</td><td>Easy only while both rows share a jar. Plain key-value data hardly misses this. Relational data misses it all day.</td></tr>
+        <tr><th scope="row">Save two rows, or neither</th><td>An ordinary transaction.</td><td>If the rows sit in two jars you need a <dfn>distributed transaction</dfn>, where both machines must agree before either one saves. Some databases have it, some do not, and it is usually much slower.</td></tr>
+        <tr><th scope="row">Change your mind</th><td>Alter the table.</td><td>A different partition key sends nearly every record to a different jar, so nearly everything has to move.</td></tr></tbody></table></div>
+      <p>If one good machine can still do the job, let it.</p>
+    </div>
+    <div class="row">
+      <div class="talk">
+        <h3>Find out how long you have left</h3>
+        <p>A second copy is worth having from day one, because small services lose machines too. A split is only worth having once a machine is really full, and <strong>you pay for it with every feature you build from then on</strong>.</p>
+        <p>One modern server can hold several terabytes and take tens of thousands of small writes a second. Many healthy companies never get there. So check how far away "full" is before you plan anything.</p>
+      </div>
+      <aside class="sprinkle"><h3>Beyond the chapter</h3><p>The sum takes a minute. You hold 300 GB, growing 8% a month, and the server has room for 4 TB. That is 13 times as much, and 8% a month needs about 34 months to get there. Do the same for writes a second. If both answers are in years, put a reminder in your calendar and go home.</p></aside>
+    </div>
+    <div class="quiz" data-q="key"></div>
+    <div class="more" data-skip="how shards and copies combine, what each product calls a shard, and sharding inside one machine">
+      <div class="talk"><h3>In real life you do both</h3><p>A jar that exists once is a jar you can lose. So each shard gets its own set of copies on different machines. In the common arrangement one copy is the <dfn>leader</dfn>, which takes the writes, and the others are <dfn>followers</dfn>, which repeat them. Here every shard exists twice. Pull a plug and see who takes over.</p></div>
+      <div id="m-copies"></div>
+      <div class="talk"><p>"Leader" is a job for one copy of one shard, not a kind of machine. <strong>Each machine leads a few shards and follows a few others</strong>, so the write work is shared, and when one dies its jobs are shared out too. All of this works the same whichever way you split. So from here on we leave the copies out and only talk about splitting.</p></div>
+      <div class="row">
+        <div class="talk">
+          <h3>One idea, seven names</h3>
+          <p>Every product seems to rename the shard. Tap one to translate it.</p>
+          <div id="names"></div>
+        </div>
+        <div class="talk">
+          <h3>Words that trip people up</h3>
+          <p><strong>Partitioning in PostgreSQL</strong> cuts a big table into several tables on the <em>same</em> machine. It is handy: dropping last year's partition is almost instant, where deleting its rows is slow. Sharding spreads data over <em>several</em> machines. Many other products use the two words as synonyms.</p>
+          <p><strong>A network partition</strong> is a broken connection between machines. It has nothing to do with any of this.</p>
+          <p><strong>Why "shard"?</strong> Nobody is certain. One story credits the 1990s game Ultima Online, whose parallel worlds were explained as pieces of a broken crystal. Another says it began as an acronym for a 1980s replicated database that left little trace.</p>
+        </div>
+      </div>
+      <div class="quiz" data-q="terms"></div>
+      <div class="talk">
+        <h3>Shards inside a single machine</h3>
+        <p>You can shard without a second machine. Some systems run one single-threaded process per CPU core and give each its own slice of the data. No two cores ever fight over the same record, so nobody waits on a lock. There is a second gain on big servers. Such a machine is really two or more computers on one board, each with memory of its own, and reaching over to the neighbour's memory is slower (<abbr title="non-uniform memory access">NUMA</abbr>). A core that keeps to its own slice never has to reach. Running several Redis processes on one box is this idea in everyday use.</p>
+      </div>
+    </div>
+    <div class="take"><p>Shard when data size or write rate outgrows one machine. For reads, copy instead. Until then, enjoy having one jar.</p></div>
+  </div>
+</section>
+
+<section class="room wall-2" id="s2" data-n="2" data-title="A jar for every customer" data-short="Tenants" data-full="6" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 2 of 14</p>
+      <h2 tabindex="-1">A jar for every customer</h2>
+      <p class="room-q">If customers never share data, should they share a shard?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>Say you sell booking software to clinics and gyms. Each business that signs up is a <dfn>tenant</dfn>: it has its own staff logins and its own data, and must never see anyone else's. The lines between customers are already there, so cutting along them is a natural way to shard. Pack the jars, then send in some bad days.</p></div>
+    <div id="m-pack"></div>
+    <div class="quiz" data-q="tenant"></div>
+    <div class="talk">
+      <h3>A wall limits who gets hurt</h3>
+      <p>Every system has bad days. Separate shards change <strong>how far the damage travels</strong>: it stops at the side of the jar.</p>
+      <div class="tbl" tabindex="0" role="region" aria-label="Bad days with a shared shard and with separate shards"><table class="tidy"><thead><tr><th scope="col">The bad day</th><th scope="col">Everyone in one jar</th><th scope="col">A jar each</th></tr></thead><tbody>
+        <tr><th scope="row">A query forgets its <code>WHERE tenant_id</code></th><td>Other customers' rows come back.</td><td>Those rows are stored somewhere else, so there is far less to leak.</td></tr>
+        <tr><th scope="row">A schema change goes wrong</th><td>It goes wrong for all of them.</td><td>It went wrong for the one tenant you tried first.</td></tr>
+        <tr><th scope="row">Somebody runs an enormous report</th><td>Everybody waits.</td><td>They wait for their own report.</td></tr></tbody></table></div>
+      <p>The middle row has a price. While you work your way through the tenants, some are on the old schema and some on the new, and your code has to cope with both. Making the whole rollout one all-or-nothing change is hard.</p>
+      <p>And one bad day walks straight through the wall: <strong>a broken release of your app</strong>. The data may be separate, but every tenant comes in through the same servers. The cure is to split those as well. A group of tenants gets its own app servers <em>and</em> its own storage. That bundle is a <dfn>cell</dfn>, and cells run almost independently, so a fault in one stays in one.</p>
+      <h3>A customer becomes something you can pick up</h3>
+      <p>Some support tickets are about exactly one customer. They are miserable when that customer's rows are mixed into every table, and short when there is one shard to point at.</p>
+      <div class="tbl" tabindex="0" role="region" aria-label="Three tickets about one customer"><table class="tidy"><thead><tr><th scope="col">The ticket says</th><th scope="col">With a shard of their own</th></tr></thead><tbody>
+        <tr><th scope="row">"Our contract says the data stays in Germany."</th><td>Place that shard in a German region, if your database can tie shards to regions.</td></tr>
+        <tr><th scope="row">"Send me everything you hold on me, then delete it."</th><td>Laws such as GDPR and CCPA let people ask this. You already know the one place to look.</td></tr>
+        <tr><th scope="row">"Our trainee wiped last week's bookings."</th><td>Restore one backup. Everybody else keeps today's data.</td></tr></tbody></table></div>
+    </div>
+    <div class="row">
+      <div class="talk">
+        <h3>How separate is separate?</h3>
+        <p>A tenant's shard can be a <strong>database of its own</strong>, with its own connection string. That is the thickest wall, and the most to look after. Or it can be a <strong>separately managed piece of one larger database</strong>, which keeps the pieces apart and still lets you run them as one.</p>
+        <p>Nor does every tenant need a shard to itself. A common middle way is one for each large customer, and shared ones for the crowd of small ones.</p>
+      </div>
+      <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Notion split its Postgres by workspace into 480 logical shards on 32 databases, 15 on each. They liked 480 because so many numbers divide it. In 2023 that paid off: they moved to 96 databases with 5 shards each, and no record had to change shard. Station 6 shows why that is such a comfortable way to grow. Citus can also give each tenant a Postgres schema of its own and place whole schemas on machines.</p></aside>
+    </div>
+    <div class="more" data-skip="which tenants deserve a shard, how small ones move out, and questions across tenants">
+      <div class="talk">
+        <h3>Let size decide who gets a jar</h3>
+        <p>"One shard each" quietly assumes that every tenant fits on a machine and is worth the trouble. Real customer lists have both extremes on them.</p>
+        <div class="tbl" tabindex="0" role="region" aria-label="Where to put tenants of different sizes"><table class="tidy"><thead><tr><th scope="col">The tenant is</th><th scope="col">Put it</th><th scope="col">Watch out for</th></tr></thead><tbody>
+          <tr><th scope="row">Larger than a machine</th><td>on several shards</td><td>You are now sharding <em>inside</em> one tenant, for size. That is the rest of this plant.</td></tr>
+          <tr><th scope="row">Large</th><td>alone in a shard</td><td>How close it is to filling the machine.</td></tr>
+          <tr><th scope="row">Small, but growing fast</th><td>in a group, for now</td><td>One day it has to move out while its staff keep working. Practise that before you need it.</td></tr>
+          <tr><th scope="row">Tiny, one of thousands</th><td>in a big group</td><td>A shard each would be nearly all overhead: files, connections, backups.</td></tr></tbody></table></div>
+        <p><strong>Questions across tenants get harder for everyone.</strong> "Average bookings for all gyms" now visits many shards, and so does any feature that joins one tenant's data with another's. Many teams copy the data to a warehouse for the reporting part.</p>
+      </div>
+      <div class="quiz" data-q="cell"></div>
+    </div>
+    <div class="take"><p>A shard for each tenant keeps trouble small, and makes one customer easy to restore, place or delete. It fails at the extremes: a tenant too big for a machine, or thousands too small to deserve a jar.</p></div>
+  </div>
+</section>
+
+<section class="room wall-3" id="s3" data-n="3" data-title="Cut in key order" data-short="Key ranges" data-full="4" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 3 of 14</p>
+      <h2 tabindex="-1">Cut in key order</h2>
+      <p class="room-q">What if each shard simply takes a stretch of the alphabet?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>From here on the job is always the same. We need a rule that takes a partition key and answers with a shard. A good rule spreads both the data and the requests evenly. An uneven spread is called <dfn>skew</dfn>, and the shard that suffers most is a <dfn>hot shard</dfn>, or hot spot. If five machines nap while the sixth drowns, you paid for six and got one.</p>
+    <p>The rule must also be easy to adjust, because machines come and go. Evening things out again afterwards is called <dfn>rebalancing</dfn>.</p>
+    <p>First attempt: sort all the keys and give each shard one continuous stretch. Here are 260 usernames in order. Cut them into four jars.</p></div>
+    <div id="m-slice"></div>
+    <div class="quiz" data-q="cuts"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>The cuts have to follow the data</h3>
+        <p>Sharding by <dfn>key range</dfn> means each shard owns every key from one boundary up to the next. Equal stretches of alphabet look fair and are not: lots of names start with j or m, almost none with x. <strong>So the boundaries are rarely evenly spaced</strong>, and they have to shift as the data changes.</p>
+        <p>Finding a key is cheap. Somebody keeps a short, sorted list of boundaries. Compare the key to it, and you know which jar to open.</p>
+      </div>
+      <figure class="fig"><table class="tidy"><thead><tr><th scope="col">From</th><th scope="col">Up to, not including</th><th scope="col">Jar</th></tr></thead><tbody><tr><td>the start</td><td>da</td><td>0</td></tr><tr><td>da</td><td>ka</td><td>1</td></tr><tr class="is-hit"><td>ka</td><td>na</td><td>2</td></tr><tr><td>na</td><td>the end</td><td>3</td></tr></tbody></table><figcaption>Where is <code>marlo52</code>? It sorts after "ka" and before "na", so it is in jar 2. Four lines are enough to place millions of keys.</figcaption></figure>
+    </div>
+    <div class="row">
+      <div class="talk">
+        <h3>Why sorted jars are lovely</h3>
+        <p>Inside each shard the keys stay in order too. So "everybody from k to l" is not a search. The database jumps to the first k and reads along until the l's run out. That is a <dfn>range scan</dfn>, and it is one of the cheapest things a disk can do.</p>
+        <p>You can put several fields in the key to make use of this. With the key <code>customer, date</code>, all of one customer's orders sit side by side, already in date order. One short read fetches the lot.</p>
+      </div>
+      <div class="talk">
+        <h3>Who makes the cuts?</h3>
+        <p><strong>A person.</strong> In Vitess, which shards MySQL, an administrator picks the boundaries.</p>
+        <p><strong>The database.</strong> Bigtable, HBase, CockroachDB, FoundationDB, RethinkDB and MongoDB's ranged mode watch their shards and choose boundaries themselves.</p>
+        <p><strong>Either.</strong> YugabyteDB can split its tablets automatically or let you do it.</p>
+      </div>
+    </div>
+    <div class="take"><p>Give each shard a stretch of the sorted keys and neighbours stay together, so range scans are cheap. Place the cuts where the data is, not at even steps.</p></div>
+  </div>
+</section>
+
+<section class="room wall-7" id="s4" data-n="4" data-title="When the key only goes up" data-short="Counter keys" data-full="6" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 4 of 14</p>
+      <h2 tabindex="-1">When the key only goes up</h2>
+      <p class="room-q">Why does the newest shard end up doing all the work?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>You have used this key a hundred times: <code>id</code>, auto-increment. A delivery app in eight cities numbers its orders that way, and shards them by key range. On the office wall hangs a screen with <em>the 5 newest orders</em>. Watch where new orders go, then load that screen.</p></div>
+    <div id="m-counter"></div>
+    <div class="quiz" data-q="counter"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>The newest key is always the largest</h3>
+        <p>A counter hands out the largest number so far, and the largest number belongs in the last range. So <strong>one shard takes every write while the rest look on</strong>. You own four machines and use one.</p>
+        <p>A clock does the same thing. A timestamp is a counter that somebody else is turning, so tables keyed by "created at" run hot at the same end.</p>
+        <h3>Put something else in front</h3>
+        <p>Range shards look at the start of the key first. Make that the city, with the order number behind it, and eight busy cities write to eight separate stretches of keys.</p>
+        <p>Now count what the screen costs. "Newest in Lisbon" is one short read, better than before. "Newest anywhere" has no single place to look any more: read the 5 newest <em>of each city</em>, sort 40 rows, and throw 35 away. <strong>No key order suits every query, so choose for the ones you run most.</strong></p>
+      </div>
+      <figure class="fig"><table class="tidy"><thead><tr><th scope="col">Key starts with</th><th scope="col">Writes land on</th><th scope="col">5 newest orders</th></tr></thead><tbody><tr><th scope="row">Order number</th><td>one jar, the last</td><td>read 5 rows from the end</td></tr><tr><th scope="row">City, then number</th><td>every jar with a busy city</td><td>read 5 rows in each city, keep 5</td></tr><tr><th scope="row">A hash (next station)</th><td>every jar</td><td>read everything</td></tr></tbody></table><figcaption>The same orders under three keys. Good writes and good reads pull in opposite directions.</figcaption></figure>
+    </div>
+    <div class="row">
+      <div class="talk">
+        <h3>The life of a range shard</h3>
+        <p>You can switch on splitting in the machine above. <strong>The number of shards then follows the data</strong>: a handful for a small database, thousands for a huge one, and none bigger than the limit you set.</p>
+        <table class="tidy"><thead><tr><th scope="col">Event</th><th scope="col">What sets it off, and what follows</th></tr></thead><tbody>
+          <tr><th scope="row">Merge</th><td>Many deletes leave small neighbours. They become one shard again.</td></tr>
+          <tr><th scope="row">Split, too full</th><td>The shard reaches a set size, 10 GB by default in HBase. It is cut in two, and one half can move to another machine.</td></tr>
+          <tr><th scope="row">Split, too busy</th><td>In some systems, writes stay high for a while. The shard is cut while still small, so that two machines can share the work.</td></tr></tbody></table>
+        <p>If you have ever read how a database index grows, this is the same trick. The pages of a B-tree split and merge in much the same way.</p>
+      </div>
+      <figure class="fig" data-fig="split"><figcaption>One 10 GB shard becomes two of 5 GB. All 10 GB is read and written again to get there.</figcaption></figure>
+    </div>
+    <div class="more" data-skip="why a split can hurt, and how to prepare an empty database">
+      <div class="row">
+        <div class="talk">
+          <h3>Splits come at a bad time</h3>
+          <p>A split sounds like moving a line. In fact all the data in the shard is read and written into new files, the same sort of heavy rewriting some databases do in the background when they compact their files. And shards grow fastest where the writes are. So <strong>the work tends to land on the machine that is already sweating</strong>, and a tired one can tip over.</p>
+          <h3>Starting from empty</h3>
+          <p>With no keys there is nothing to cut, so a new table begins as one shard. That is awkward if you launch with a bang: one machine takes the whole crowd. HBase and MongoDB let you draw the boundaries before any data arrives, called <dfn>pre-splitting</dfn>. You need a fair idea of what your keys will look like. Guess wrong, and you get a row of empty jars beside one full one.</p>
+        </div>
+        <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Some IDs look random and are counters in disguise. ULIDs, UUIDv7 and the <code>ObjectId</code> that MongoDB makes for you all start with the time. They are excellent keys inside one database, and troublesome partition keys for a range-sharded one. Hash them, or put something else in front.</p></aside>
+      </div>
+      <div class="quiz" data-q="split"></div>
+    </div>
+    <div class="take"><p>A key that only grows sends every write to the last range, and splitting that range does not help. Start the key with something that varies, and accept a few more scans.</p></div>
+  </div>
+</section>
+
+<section class="room wall-4" id="s5" data-n="5" data-title="Scramble the stamp" data-short="Hashing" data-full="6" data-quick="6" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 5 of 14</p>
+      <h2 tabindex="-1">Scramble the stamp</h2>
+      <p class="room-q">How do you spread keys that bunch together?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>Often you do not care whether neighbouring keys stay together. Nobody asks for customers 4000 to 4099. Then you can destroy the pattern on purpose. A <dfn>hash function</dfn> turns any text into a number that looks random but is always the same for the same text. You have met them behind dictionaries and ETags. Type into the scrambler.</p></div>
+    <div id="m-hash"></div>
+    <div class="quiz" data-q="hashfn"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Lumpy in, even out</h3>
+        <p>A 32-bit hash gives each key a number from 0 to about 4.3 billion. Keys that differ by one letter get numbers that have nothing in common. So even if your keys arrive in a clump, <strong>their hashes are spread evenly over the whole range</strong>, and you can share that range out fairly.</p>
+        <p>The hash is not hiding a secret, so it does not have to be a cryptographic one. MongoDB uses MD5, long useless for security and fine here. Cassandra and ScyllaDB use Murmur3, built for speed.</p>
+        <p>What it must be is <strong>the same everywhere, for ever</strong>. Try it with Python: print <code>hash("toffee")</code>, close the program and run it again. You get a different number, on purpose, to protect web servers from an attack. Ruby does it too, and so does Java for plain objects. Nobody notices inside one program. Now let one server file the toffee by that number and another go looking for it.</p>
+      </div>
+      <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Python does it too. String hashes are seeded afresh for every process, unless you fix <code>PYTHONHASHSEED</code>. It is a defence against people who send crafted keys that all collide. Use a named hash from a library for anything that leaves the process.</p></aside>
+    </div>
+    <div class="talk"><h3>From number to rack: the tempting way</h3><p>You have a big number and 4 racks. The remainder after dividing by 4 is always 0, 1, 2 or 3, so <code>hash % 4</code> names a rack. One line of code, perfectly even. Done?</p></div>
+    <div class="quiz" data-q="modn"></div>
+    <div id="m-mod"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Why remainders fall apart</h3>
+        <p><strong>Change the number you divide by, and nearly every remainder changes.</strong> Going from 4 racks to 5, a key stays put only if its hash leaves the same remainder both times. That happens for 4 numbers in every 20, one key in five.</p>
+        <p>The new rack needed a fifth of the data. You shipped four fifths, and most of it went between racks that had been there all along.</p>
+        <p>Moving data is not free. It takes disk and network on machines that are also serving customers, and until it is finished a good part of the data is in the wrong place. We want a way to grow that moves no more than the newcomer's fair share.</p>
+      </div>
+      <figure class="fig" data-fig="mod"><figcaption>Hashes 0 to 19, with 4 racks and then 5. Only the four outlined ones keep their rack. From 20 on the pattern repeats.</figcaption></figure>
+    </div>
+    <div class="take"><p>Hashing turns lumpy keys into an even spread. Taking the hash modulo the number of machines is a trap, because changing that number moves almost everything.</p></div>
+  </div>
+</section>
+
+<section class="room wall-5" id="s6" data-n="6" data-title="More jars than racks" data-short="Many shards" data-full="7" data-quick="6" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 6 of 14</p>
+      <h2 tabindex="-1">More jars than racks</h2>
+      <p class="room-q">How can the cluster grow without reshuffling every key?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>The trick is to stop tying keys to machines. Make far more jars than you have racks. Tie each key to a <em>jar</em> for good, and only ever move whole jars. A small table remembers which rack holds which jar.</p></div>
+    <div id="m-racks"></div>
+    <div class="quiz" data-q="fixed"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Two steps instead of one</h3>
+        <p><strong>Step one never changes.</strong> <code>hash(key) % jars</code> uses the number of jars, and that number is fixed. This is the same modulo as before, made harmless by dividing by something that stays the same.</p>
+        <p><strong>Step two is a lookup you can edit.</strong> When a rack joins, it takes a few whole jars from the others, and you change a few lines of the table. When a rack leaves, its jars are shared out again.</p>
+        <p>Moving a jar takes time, since it can hold many gigabytes. Until the copy is complete, <strong>the old rack keeps serving it</strong>, reads and writes alike. Only then does the table change.</p>
+      </div>
+      <figure class="fig"><ol class="steps"><li><span>Key</span><strong>cust-88</strong></li><li><span>hash % 12, fixed for ever</span><strong>jar 9</strong></li><li><span>look up jar 9 in the table</span><strong>rack A</strong></li></ol><pre class="code" tabindex="0"><i>// growing only edits this</i>
+jarToRack = {
+  0: 'A',  1: 'B',  2: 'C',
+  3: 'A',  4: 'B',  5: 'C',
+  6: 'A',  7: 'B',  8: 'C',
+  9: <b>'D'</b>, 10: <b>'D'</b>, 11: <b>'D'</b>
+}</pre><figcaption>A fourth rack joins and takes one jar from each of the others. Customer 88 is still in jar 9. The whole jar rolled over to rack D.</figcaption></figure>
+    </div>
+    <div class="talk"><h3>The catch: you choose the number on day one</h3><p>Every jar holds a fixed fraction of the data, so jars grow as the data does. Drag the data size and watch the fixed plan drift out of the comfortable zone.</p></div>
+    <div id="m-size"></div>
+    <div class="quiz" data-q="count"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Every count has one comfortable size of data</h3>
+        <p><strong>Tiny jars waste effort</strong> on files and bookkeeping. <strong>Huge jars are slow to move</strong>, and slow to rebuild when a machine dies. The comfortable size lies in between, and a fixed count only hits it for a certain amount of data. If you can predict your size within a factor of ten or so, that is fine. If you might grow a thousandfold, it is not.</p>
+      </div>
+      <div class="talk">
+        <h3>The number is also a ceiling</h3>
+        <p>With 16 jars, a seventeenth rack has nothing to hold. To get past that you must <dfn>reshard</dfn>: cut every jar into smaller ones and write them all out again, with enough spare disk for the old and the new. Some systems refuse writes while it runs, and then growing means planned downtime.</p>
+      </div>
+    </div>
+    <div class="more" data-skip="a worked example of picking the number, racks of different strength, and which products do this">
+      <div class="row">
+        <figure class="fig"><ol class="steps steps--num"><li><strong>Divide the future by a good size</strong><span>You expect 2 TB in three years, and 20 GB makes a handy jar. That is 100 jars.</span></li><li><strong>Compare with your racks</strong><span>You might want 24 racks one day. 100 is well above that.</span></li><li><strong>Round up to a number that divides well</strong><span>120 jars share out evenly over 2, 3, 4, 5, 6, 8, 10, 12, 15, 20 or 24 racks. You are not stuck with doubling.</span></li><li><strong>Look at day one</strong><span>50 GB today makes jars of about 400 MB. A little small, and no harm done.</span></li></ol><figcaption>Picking a number, step by step. The 20 GB is our rule of thumb.</figcaption></figure>
+        <div class="talk">
+          <h3>Racks need not be equal</h3>
+          <p>The table can say anything you like, so a stronger machine can simply hold more jars. It then takes a larger share of the load, and old and new hardware work side by side. Try it with the "twice as strong" switch on the rack table.</p>
+          <p>You are most likely to meet this in Elasticsearch, where you give <code>number_of_shards</code> when you create an index. It is one of the few settings there that you cannot simply edit later, so now you know why the manual makes a fuss about it.</p>
+          <aside class="sprinkle sprinkle--in"><h3>Beyond the chapter</h3><p>Redis Cluster is the same idea with a famous number: 16,384 hash slots. Citus makes 32 shards per table unless you say otherwise. A Kafka topic is the awkward cousin: by default the partition is the key's hash modulo the number of partitions, so <em>adding</em> partitions sends some keys to a different one, and messages for one key can lose their order across the change.</p></aside>
+        </div>
+      </div>
+    </div>
+    <div class="take"><p>Tie keys to many small shards, and move whole shards between machines. It works beautifully as long as the number of shards you fixed suits the amount of data you end up with.</p></div>
+  </div>
+</section>
+
+<section class="room wall-1" id="s7" data-n="7" data-title="Jars that split themselves" data-short="Hash ranges" data-full="7" data-quick="6" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 7 of 14</p>
+      <h2 tabindex="-1">Jars that split themselves</h2>
+      <p class="room-q">What if you cannot guess how big you will get?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>Key ranges could grow by splitting, but a counter ruined them. Hashing beat the counter, but a fixed count cannot grow. Put the two together: <strong>hash the key, then give each shard a range of <em>hash values</em></strong>. This is <dfn>hash-range sharding</dfn>. Start with a single jar below and let the orders come in.</p></div>
+    <div id="m-strip"></div>
+    <div class="quiz" data-q="hashrange"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>The best of both, mostly</h3>
+        <p>Because the ranges are ranges of hashes, new writes scatter over all of them, even when the order numbers come straight from a counter. And because they are ranges, any of them can be cut in two when it gets too big or too busy. <strong>The number of shards follows the data</strong>, so nobody has to predict anything on day one.</p>
+        <p>A split still costs a full rewrite of that shard, just as it did for key ranges. The difference from resharding is that you pay for one jar at a time, when that jar needs it, and not for the whole database at once.</p>
+        <p>DynamoDB does this without telling you. In MongoDB you ask for it, by writing <code>"hashed"</code> beside the shard key. Cassandra does something a little different, which you will build at the next station.</p>
+      </div>
+      <figure class="fig"><table class="tidy"><thead><tr><th scope="col">Jar</th><th scope="col">Owns hashes</th><th scope="col">Of the range</th></tr></thead><tbody><tr><td>A</td><td>0 to 49,999</td><td>a half</td></tr><tr class="is-hit"><td>B</td><td>50,000 to 62,499</td><td>an eighth</td></tr><tr><td>C</td><td>62,500 to 74,999</td><td>an eighth</td></tr><tr><td>D</td><td>75,000 to 99,999</td><td>a quarter</td></tr></tbody></table><figcaption>One jar, three cuts later. Two big customers landed in the right half, so it was cut again and again. A key with hash 51,730 is in jar B. We use small hashes from 0 to 99,999 here. Real ones are usually 32 bits or longer.</figcaption></figure>
+    </div>
+    <div class="talk"><h3>What hashing takes away, and how to get some back</h3><p>Hashing scatters neighbours. A range over the partition key, such as "all dates in March", now has to visit every shard. But only the <em>first part</em> of a key needs hashing. The rest can stay in order inside the jar. Choose a key design, then a question, and see which jars open.</p></div>
+    <div id="m-open"></div>
+    <div class="quiz" data-q="compound"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Hash the front, sort the rest</h3>
+        <p>A key can have two jobs. <strong>The first column is hashed and picks the shard. The columns after it only set the order inside the shard.</strong> With customer first and date second, one customer's orders all live in one jar, sorted by date. Any stretch of that customer's history is one short read.</p>
+        <p>The limit is just as clear. A question that crosses customers, such as "everyone in March", gets no help and opens everything. So put in front what your most common query always knows.</p>
+      </div>
+      <figure class="fig"><pre class="code" tabindex="0"><i>-- Cassandra: ((hashed), sorted)</i>
+CREATE TABLE orders (
+  customer_id  int,
+  ordered_on   date,
+  order_id     uuid,
+  total_cents  int,
+  PRIMARY KEY (
+    <b>(customer_id)</b>,
+    ordered_on, order_id
+  )
+);</pre><figcaption>The inner brackets hold the partition key. DynamoDB has the same split and calls the two parts partition key and sort key.</figcaption></figure>
+    </div>
+    <div class="more" data-skip="how data warehouses use the same idea under other names">
+      <div class="row">
+        <div class="talk">
+          <h3>Warehouses do this too</h3>
+          <p>Analytics databases use the same pair of ideas: one setting for which piece a row goes in, another for the order inside it.</p>
+          <p>Say you store every sweet sold, and most reports ask about one week and one flavour. In <strong>BigQuery</strong> you would partition by day and cluster by flavour. In <strong>Snowflake</strong> you choose only the second half, because it cuts tables into small pieces on its own. <strong>Delta Lake</strong> lets you do either.</p>
+          <p>Keeping similar values together lets a query skip whole files that cannot match. It also makes the data compress better, because similar values sit next to each other.</p>
+        </div>
+        <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Choosing the key well matters more than the product. For each important query, write down the fields it always knows. A field that shows up in all of them, has many different values and is not dominated by one of them is your best candidate for the front of the key.</p></aside>
+      </div>
+    </div>
+    <div class="take"><p>Shards that own ranges of hashes spread writes evenly and split when they need to. Hash only the front of the key, and you can still read the rest of it in order.</p></div>
+  </div>
+</section>
+
+<section class="room wall-6" id="s8" data-n="8" data-title="Moving day" data-short="Rebalancing" data-full="9" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 8 of 14</p>
+      <h2 tabindex="-1">Moving day</h2>
+      <p class="room-q">What is the least data you can move when a machine joins?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>Any scheme that spreads keys evenly, and also moves as few of them as possible when the number of shards changes, is called <dfn>consistent hashing</dfn>. The word is unlucky. It has nothing to do with replicas agreeing, or with the C in ACID. It means that a key <em>consistently stays where it was</em>.</p></div>
+    <div class="quiz" data-q="minimum"></div>
+    <div id="m-race"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>What each lane is doing</h3>
+        <p><strong>Hash % racks</strong> is the trap from station 5, here for scale.</p>
+        <p><strong>60 fixed jars</strong> is station 6. Whole jars change racks and nothing else does.</p>
+        <p><strong>Loop of slices</strong> is what Cassandra uses, and what ScyllaDB used for years. You will build one further down.</p>
+        <p><strong>Highest score wins</strong> is <dfn>rendezvous hashing</dfn>, also called highest random weight. There is no table at all. Try it by hand in the next machine.</p>
+        <p><strong>Jump hash</strong> takes the key's hash and the number of racks, and works out the rack with a few lines of arithmetic. It needs no memory and is very fast.</p>
+      </div>
+      <div class="talk">
+        <h3>The number to remember</h3>
+        <p>Going from N machines to N + 1, the newcomer needs 1 part in N + 1. <strong>That is the least anyone can move, and a good scheme moves no more.</strong> Modulo moves the other N parts instead.</p>
+        <table class="tidy"><thead><tr><th scope="col">Change</th><th scope="col">Least possible</th><th scope="col">Modulo</th></tr></thead><tbody><tr><td>4 to 5</td><td>20%</td><td>80%</td></tr><tr><td>10 to 11</td><td>9%</td><td>91%</td></tr><tr><td>100 to 101</td><td>1%</td><td>99%</td></tr></tbody></table>
+        <p>The bigger you are, the worse modulo gets, and the cheaper a good scheme becomes.</p>
+      </div>
+    </div>
+    <div class="more" data-skip="rendezvous scores by hand, the loop of slices up close, and whether to split a few shards or skim from all">
+      <div class="talk"><h3>Rendezvous hashing by hand</h3><p>Hash the key together with each rack's name. Every rack gets a score, and the highest score keeps the key. Anyone who knows the list of racks gets the same answer. Let a new rack join and see when a key moves.</p></div>
+    <div id="m-score"></div>
+    <div class="quiz" data-q="score"></div>
+          <div class="talk"><h3>The loop belt</h3><p>Bend all possible hash values into a loop, so that the largest is followed by zero. Each rack owns several slices with random edges. A new rack drops in edges of its own, and each one cuts off part of an existing slice. Start with one slice per rack, then raise it.</p></div>
+      <div id="m-loop"></div>
+      <div class="quiz" data-q="vnodes"></div>
+      <div class="row">
+        <div class="talk">
+          <h3>Random, but many</h3>
+          <p>With one random slice each, shares are a lottery. One rack may get half the loop and another almost nothing. <strong>With many slices per rack, lucky and unlucky ones average out.</strong> Cassandra gives each node 16 by default, and ScyllaDB's version uses 256.</p>
+          <p>When a rack leaves, its slices are joined to their neighbours. With many slices those neighbours belong to many racks, so no single one has to swallow the whole load.</p>
+        </div>
+        <div class="talk">
+          <h3>Split a few, or skim from all?</h3>
+          <p>There are two ways to feed a newcomer. On the loop it takes <strong>chunks from particular slices</strong>: a few existing shards are split and the pieces handed over. With rendezvous or jump hashing it takes <strong>single keys from everybody</strong>.</p>
+          <p>Chunks are simple to copy, because the keys in them sit together. Skimming spreads the copying over all racks, but each of them has to pick out scattered keys. Which is better depends on how your data is stored and what your racks can spare.</p>
+        </div>
+      </div>
+      <div class="row">
+        <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Jump hash can only add or remove the <em>last</em> rack, because racks are just 0, 1, 2 and so on. If rack 2 of 5 dies, it cannot express that. It suits numbered shards better than machines that come and go. Rendezvous hashing handles any rack leaving, but has to score every rack for each lookup.</p></aside>
+        <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Recent versions of ScyllaDB give new keyspaces "tablets" by default: shards that split and merge table by table, much like the last station, in place of its 256 slices per node. Older keyspaces stay on the loop.</p></aside>
+      </div>
+    </div>
+    <div class="take"><p>Going from N machines to N + 1, the best possible move is 1 in N + 1 keys. Fixed shards, loops, rendezvous and jump hashing all get close. Plain modulo is not even near.</p></div>
+  </div>
+</section>
+
+<section class="room wall-7" id="s9" data-n="9" data-title="Everyone wants the same sweet" data-short="Hot keys" data-full="7" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 9 of 14</p>
+      <h2 tabindex="-1">Everyone wants the same sweet</h2>
+      <p class="room-q">The hash is perfect. Why is one jar still overflowing?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>A live TV show opens a vote, and for ten minutes the whole country taps the same button. Every vote is a write that carries one poll ID. Same key, same hash, same shard. A key that draws far more than its share of traffic is a <dfn>hot key</dfn>. Run it and try each fix.</p></div>
+    <div id="m-hot"></div>
+    <div class="quiz" data-q="hot"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Even keys are not even traffic</h3>
+        <p>A good hash gives each shard about the same number of <em>keys</em>. It knows nothing about how popular each key is, or how much data sits under it. <strong>One key can never be in two shards</strong>, so if it is hot, its shard is hot. More shards and better hashes change nothing.</p>
+        <h3>Way out one: a jar of its own</h3>
+        <p>Systems that shard by range, of keys or of hashes, can put a boundary on each side of the hot key. It gets a shard to itself, perhaps even a machine to itself, and its old neighbours are safe. That works until the one key outgrows the one machine.</p>
+        <h3>Way out two: salt the key</h3>
+        <p>If one key is too much, make it many. On every write your app picks a number from 0 to 49 and glues it to the key: <code>poll-7#31</code>. The hash sees fifty different keys and sends them to different shards. <strong>Writes spread out. Reads pay for it</strong>, because whoever wants the total must fetch all fifty pieces and add them up.</p>
+      </div>
+      <figure class="fig"><pre class="code" tabindex="0"><i>// write: pick one piece at random</i>
+async function vote(pollId) {
+  const n = randomInt(50);
+  await db.increment(
+    `${pollId}#${n}`);
+}
+
+<i>// read: gather all the pieces</i>
+async function total(pollId) {
+  const keys = [];
+  for (let n = 0; n < 50; n++)
+    keys.push(`${pollId}#${n}`);
+  return sum(await db.getMany(keys));
+}</pre><figcaption>One cheap write, and one read that is fifty lookups. Do this only for a poll that needs it.</figcaption></figure>
+    </div>
+    <div class="more" data-skip="choosing a cure for six different keys, how to salt and unsalt a live key, and systems that handle heat for you">
+      <div class="talk"><h3>Not every key deserves salt</h3><p>Six keys, six kinds of traffic. Pick a treatment for each. Every shard here can handle 1,000 operations a second.</p></div>
+    <div id="m-triage"></div>
+    <div class="quiz" data-q="salt"></div>
+          <div class="row">
+        <figure class="fig"><ol class="steps steps--num"><li><strong>Ask which way it is hot</strong><span>Salt divides writes. Every read still visits every piece, so each piece gets all the reads. A key that is read too much needs copies, not pieces.</span></li><li><strong>Put it on a list</strong><span>Every reader and writer checks it: 50 pieces for this key, one for the rest. Salt everything, and every cheap read in the app becomes fifty.</span></li><li><strong>Switch over while it is live</strong><span>The old total stays under the plain key and new votes go to the pieces. For now, readers add up both.</span></li><li><strong>Take it off again</strong><span>By Thursday nobody votes. Fold the pieces back into one record and cross the key off.</span></li></ol><figcaption>One evening in the life of a salted key. The steps are our own way of doing it. The chores are not optional.</figcaption></figure>
+        <div class="talk"><h3>Or let the cloud do it</h3><p>You could write a job that watches the load, picks out the hot key and moves it. If your data lives in DynamoDB, somebody already has. Its <strong>adaptive capacity</strong> shifts throughput towards the busy shard and can put one very busy item on a shard of its own. S3 does something similar, which it calls <strong>heat management</strong>. Neither can spread one single item over several shards.</p>
+          <aside class="sprinkle sprinkle--in"><h3>Beyond the chapter</h3><p>For read-hot keys, put a cache in front or add read replicas. For counters, collect votes in memory for a second and write one "+4,812". A DynamoDB partition tops out at about 1,000 write units and 3,000 read units a second. Adaptive capacity can give a hot item a partition to itself, but cannot lift that ceiling, so one key can be throttled while the table as a whole is almost idle.</p></aside></div>
+      </div>
+    </div>
+    <div class="take"><p>Hashing spreads keys, not popularity. Isolate a hot key or salt it, and salt only the few that need it, because you pay on every read.</p></div>
+  </div>
+</section>
+
+<section class="room wall-8" id="s10" data-n="10" data-title="Who presses the button?" data-short="Automation" data-full="6" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 10 of 14</p>
+      <h2 tabindex="-1">Who presses the button?</h2>
+      <p class="room-q">Should the cluster rebalance itself, or wait for you?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>Moving shards is expensive. Data crosses the network, requests get rerouted, and new writes keep arriving the whole time. So who decides when to do it? Run the control room through both settings.</p></div>
+    <div id="m-room"></div>
+    <div class="quiz" data-q="auto"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>How a hiccup becomes an outage</h3>
+        <p>A machine is busy, not dead, and answers slowly. The others give up on it and start copying its shards elsewhere. <strong>That copying lands on machines that were already near their limit</strong>, so another one slows down, is declared dead too, and so on. It is called a <dfn>cascading failure</dfn>, and here the automation caused it by trying to help.</p>
+        <p>Two things had to come together: a detector that cannot tell slow from dead, and a cluster that acts on it at once. Either is fairly harmless alone.</p>
+      </div>
+      <div class="talk">
+        <h3>A dial, not a switch</h3>
+        <dl class="gains gains--one">
+          <div><dt>Fully automatic</dt><dd>Least work for you, and it can follow the load without anyone awake. DynamoDB, for one, adds and removes shards within minutes. Less predictable at bad moments.</dd></div>
+          <div><dt>Suggest, then ask</dt><dd>Couchbase and Riak work out a plan but wait for an administrator to commit it.</dd></div>
+          <div><dt>By hand</dt><dd>Slower, with fewer surprises. Also the way to add capacity <em>before</em> a rush that is already in the calendar.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="more" data-skip="why splitting under full load can fail, with a machine to try it, and a short checklist">
+      <div class="talk"><h3>Do it early or not at all</h3><p>A split competes with your customers for the same disk. It has to copy everything already in the shard, plus everything that arrives while it is copying. Turn up the writes and see when it stops finishing.</p></div>
+      <div id="m-catch"></div>
+      <div class="quiz" data-q="catchup"></div>
+      <aside class="sprinkle"><h3>Beyond the chapter</h3><p>If you do automate: limit how fast data can be moved, cap how many shards move at once, wait several minutes before declaring a machine dead, and stop everything if several machines look dead together. That usually means your detector is wrong.</p></aside>
+    </div>
+    <div class="take"><p>Automatic rebalancing is convenient, and dangerous next to a jumpy failure detector. A human who approves the move costs minutes and can save the cluster.</p></div>
+  </div>
+</section>
+
+<section class="room wall-9" id="s11" data-n="11" data-title="Which rack has my sweet?" data-short="Routing" data-full="8" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 11 of 14</p>
+      <h2 tabindex="-1">Which rack has my sweet?</h2>
+      <p class="room-q">The jars keep moving. How does a request find the right one?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>With ordinary web servers any instance will do, so a load balancer picks one. That is the easy case, because app servers keep no data of their own. Here only a machine that holds the right shard can answer. Finding its address is called <dfn>request routing</dfn>. Send a few requests, then move a jar behind everyone's back.</p></div>
+    <div id="m-route"></div>
+    <div class="quiz" data-q="route"></div>
+    <div class="talk">
+      <h3>Three places to keep the map</h3>
+      <p>Whoever routes needs a map in two parts: key to shard, and shard to machine. The first part hardly ever changes. The second changes whenever a shard moves.</p>
+      <div class="tbl" tabindex="0" role="region" aria-label="Three places to keep the map, compared"><table class="tidy"><thead><tr><th scope="col">The map is in</th><th scope="col">Hops</th><th scope="col">Must hear of every move</th><th scope="col">How it works</th></tr></thead><tbody>
+        <tr><th scope="row">The client library</th><td>1</td><td>every copy of every app</td><td>It goes straight to the right machine. Fastest, and the hardest to keep up to date.</td></tr>
+        <tr><th scope="row">A routing tier</th><td>2</td><td>the routers</td><td>A load balancer that understands shards. It stores no data, but it is one more thing to run.</td></tr>
+        <tr><th scope="row">Every rack</th><td>1 if you are lucky, else 2</td><td>all the racks</td><td>Clients call any machine through a plain load balancer. The wrong one fetches the answer from the right one and passes it back.</td></tr></tbody></table></div>
+      <p>With a routing tier, or when any rack will do, clients still need an address to begin with. Those change rarely, so plain DNS is usually enough.</p>
+    </div>
+    <div class="talk">
+      <h3>Follow one jar as it moves</h3>
+      <p>Jar 9 goes from rack A to rack D. Four things happen, and <strong>each has its own way of going wrong</strong>. If you can walk through this list in an interview, you understand routing.</p>
+      <div class="tbl" tabindex="0" role="region" aria-label="The four steps of moving a shard"><table class="tidy"><thead><tr><th scope="col">Step</th><th scope="col">What happens</th><th scope="col">What can go wrong</th></tr></thead><tbody>
+        <tr><th scope="row">1.&nbsp;Decide</th><td>One coordinator gives the order. One is simplest.</td><td>It can die, so a stand-in has to take over. If both then think they are in charge, they give orders that contradict each other. That is <dfn>split brain</dfn>.</td></tr>
+        <tr><th scope="row">2.&nbsp;Copy</th><td>D copies the jar and is sent the writes that arrive meanwhile. A still answers everything.</td><td>Copying takes speed from both racks. Station 10 was about that.</td></tr>
+        <tr><th scope="row">3.&nbsp;Switch</th><td>The official map now says D.</td><td>Some requests are already on their way to A. It must pass them on or say where to go, and never answer "not found".</td></tr>
+        <tr><th scope="row">4.&nbsp;Tell</th><td>Everyone who routes gets the new map.</td><td>Somebody misses the news and keeps asking A. Unless A points them to D, they stay wrong for good.</td></tr></tbody></table></div>
+      <p>This is one common order of steps. Products differ in the details.</p>
+    </div>
+    <div class="more" data-skip="coordination services compared with gossip, and which systems use which">
+      <div class="talk"><h3>A notice board, or gossip</h3><p>Run a map change through both. Then cut the network in half and try to change it again.</p></div>
+      <div id="m-gossip"></div>
+      <div class="quiz" data-q="gossip"></div>
+      <div class="row">
+        <div class="talk">
+          <h3>The notice board: consensus</h3>
+          <p>A <dfn>coordination service</dfn> such as ZooKeeper or etcd is a small, very careful database for facts like "jar 7 is on rack C". It runs on a few machines of its own, which agree through a <dfn>consensus</dfn> protocol. Losing one does no harm, and <strong>there are never two official answers</strong>. Racks register with it, routers subscribe to it, and it tells them when the map changes.</p>
+          <p>Before you adopt a database, find out where its board hangs, because you may be the one looking after it. With HBase you run <strong>ZooKeeper</strong> beside it. With MongoDB you run three config servers, and your app talks to a router called <code>mongos</code>. Kafka used to need ZooKeeper and now keeps its own board, using a consensus protocol called Raft. If you run Kubernetes you have a board already: <strong>etcd</strong>.</p>
+        </div>
+        <div class="talk">
+          <h3>Gossip: tell a friend</h3>
+          <p>With <dfn>gossip</dfn>, as in Riak, there is no centre. Machines keep telling each other what they know, and the news spreads. There is no extra service to run. But <strong>two halves of a cut network can believe different maps</strong>, each with its own owner for the same jar.</p>
+          <p>Databases without leaders can live with that, because their promises about consistency are weak to begin with. Several machines may take a write for the same record anyway, and differences are sorted out later.</p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="talk">
+          <h3>This was about one key at a time</h3>
+          <p>Finding the shard for a single key is the everyday work of an application database. Analytics queries are different. They usually read from many shards at once, then join and add up the pieces in parallel, which takes a query engine and not just a map.</p>
+        </div>
+        <aside class="sprinkle"><h3>Beyond the chapter</h3><p>Redis Cluster mixes these ideas. Ask the wrong node and it replies <code>MOVED</code> with the right address, and a good client updates its map. During a move it answers <code>ASK</code> instead, meaning "just this once, try over there".</p></aside>
+      </div>
+    </div>
+    <div class="take"><p>Somebody has to hold an up-to-date map: the racks, a routing tier or the client. Most systems keep the official copy behind consensus so there is only ever one.</p></div>
+  </div>
+</section>
+
+<section class="room wall-10" id="s12" data-n="12" data-title="The hazelnut recall" data-short="Indexes" data-full="5" data-quick="5" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 12 of 14</p>
+      <h2 tabindex="-1">The hazelnut recall</h2>
+      <p class="room-q">How do you find records when you do not know their key?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>A supplier calls: the hazelnuts were bad. You must find <strong>every batch that contains them</strong>, and missing one is not an option. Batches are sharded by batch number, and nobody can tell you the numbers.</p><p>In a single database you would have an index on the ingredients. That is a <dfn>secondary index</dfn>: a way to search by something other than the main key, where one value can match many records. For each value it keeps a list of record IDs, called a <dfn>postings list</dfn>. Relational databases have had these for ever, search engines are built around them, and many key-value stores leave them out.</p><p>The new question is where to keep those lists once the records are spread over jars.</p></div>
+    <div id="m-index"></div>
+    <div class="quiz" data-q="local"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Local: each jar lists its own</h3>
+        <p>With a <dfn>local index</dfn>, every shard indexes the batches it holds and nothing else. <strong>A write stays inside one shard</strong>, so the record and its index entries change together.</p>
+        <p>The recall is the hard part. Hazelnut could be in any jar, so <strong>you ask them all</strong> and merge the replies. That is called <dfn>scatter and gather</dfn>.</p>
+        <p>It is not always that bad. If you also know the partition key, one shard is enough. And if you only want <em>a few</em> examples, for a tasting perhaps, you can stop at the first shards that have some.</p>
+        <p>MongoDB, Cassandra, Riak, Elasticsearch, SolrCloud and VoltDB work this way. Search people say <em>document-partitioned</em>.</p>
+      </div>
+      <div class="talk">
+        <h3>Global: one list per value</h3>
+        <p>A <dfn>global index</dfn> has one complete hazelnut list, whichever jars the batches are in. <strong>Finding the list takes one shard.</strong> To see the full records you still visit the jars that hold them.</p>
+        <p>All those lists on one machine would be the next bottleneck, so the index gets shards of its own. They are divided <strong>by the value you search for</strong>, by its hash as in the machine above, or by alphabetical ranges.</p>
+        <p>The price is paid by writers. A batch with three ingredients belongs in three lists, and <strong>those may live on three other shards</strong>.</p>
+        <p>CockroachDB, TiDB and YugabyteDB work this way, and DynamoDB offers both kinds. Search people say <em>term-partitioned</em>, a term being anything you can look up.</p>
+      </div>
+    </div>
+    <div class="talk">
+      <h3>Side by side</h3>
+      <div class="tbl" tabindex="0" role="region" aria-label="Local and global indexes compared"><table class="tidy"><thead><tr><th scope="col"></th><th scope="col">Local index</th><th scope="col">Global index</th></tr></thead><tbody>
+        <tr><th scope="row">Lives with</th><td>the record</td><td>all other entries for the same value</td></tr>
+        <tr><th scope="row">One write touches</th><td>1 shard</td><td>1 shard for the record, plus up to 1 for each indexed value</td></tr>
+        <tr><th scope="row">Finding the matching IDs asks</th><td>every shard, unless you know the partition key</td><td>1 shard for each value</td></tr>
+        <tr><th scope="row">In step with the records?</th><td>always</td><td>only with a distributed transaction, otherwise a little late</td></tr>
+        <tr><th scope="row">Suits</th><td>many writes, or searches inside one partition key</td><td>many reads, short lists, few writes</td></tr></tbody></table></div>
+    </div>
+    <div class="quiz" data-q="which"></div>
+    <div class="take"><p>Local index: cheap writes, and searches that ask every shard. Global index: searches start at one shard, writes touch several, and the list may lag behind.</p></div>
+  </div>
+</section>
+
+<section class="room wall-3" id="s13" data-n="13" data-title="Waiting for the slowest jar" data-short="Scatter, upkeep" data-full="7" data-quick="4" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 13 of 14</p>
+      <h2 tabindex="-1">Waiting for the slowest jar</h2>
+      <p class="room-q">What do these indexes cost once the cluster gets big?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>A scatter-and-gather search is only finished when the last shard has replied. So it is always as slow as the slowest one. Add shards and watch two numbers: how often a search is slow, and how many searches you can serve.</p></div>
+    <div id="m-tail"></div>
+    <div class="quiz" data-q="tail"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>Rare trouble becomes everyday trouble</h3>
+        <p>Suppose one shard in a hundred happens to be slow at any moment, because of a busy disk or a pause for garbage collection. A lookup by key asks one shard and is unlucky 1% of the time. A search over 100 shards asks them all, and <strong>is unlucky 63% of the time</strong>. This is <dfn>tail latency amplification</dfn>: the slow tail of one machine becomes the normal speed of the whole system.</p>
+      </div>
+      <div class="talk">
+        <h3>More shards, no more searches</h3>
+        <p>Double the shards and you have twice the room for data and for writes. But if every search visits every shard, each shard still has to handle every search. <strong>You bought capacity for everything except the thing that was slow.</strong> Local indexes are still very widely used, because for many workloads that price is fine. Just know that you are paying it.</p>
+      </div>
+    </div>
+    <div class="more" data-skip="two-condition searches, keeping a global index in step, and why not to build your own">
+      <div class="row">
+        <div class="talk">
+          <h3>Hazelnut <em>and</em> milk</h3>
+          <p>A global index is quick for one condition. With two, the lists probably live on different index shards. To find the IDs that are in both, one list has to cross the network to meet the other. Short lists are fine. <strong>Two lists of ten million are not.</strong> A local index has no such trouble: each shard compares its own two short lists.</p>
+        </div>
+        <div class="talk">
+          <h3>Keeping the lists honest</h3>
+          <p>Saving one record with three indexed values can touch four shards, and any of those writes can fail. You can wrap them all in a distributed transaction and wait for the slowest. Or you can update the index a moment later and accept that <strong>searches may be stale</strong>. DynamoDB does the second for its global indexes, so a record you just saved may be missing from a search for a moment.</p>
+        </div>
+      </div>
+      <div class="talk"><h3>Please do not hand-roll one</h3><p>On a plain key-value store it is tempting to keep your own <code>contains:hazelnut</code> list in app code. Save the batch, read the list, add the ID, write the list back. Here are two app servers doing that. You decide who goes next. Try to lose a batch.</p></div>
+      <div id="m-diy"></div>
+      <div class="quiz" data-q="diy"></div>
+      <div class="talk"><p>Nothing in this code is wrong when it runs alone. <strong>It breaks when two copies overlap, or when one stops halfway</strong>, and both will happen in production. The list then quietly stops matching the records, and nobody gets an error. If you must build one, use atomic updates where the store offers them, make each step safe to retry, and run a job that compares list and records and repairs the difference. Better still, use a database that does it for you.</p></div>
+    </div>
+    <div class="take"><p>Asking every shard makes the slowest one set the pace, and more shards do not buy more searches. A global index avoids that, but now something has to keep its lists true.</p></div>
+  </div>
+</section>
+
+<section class="room wall-11" id="s14" data-n="14" data-title="Three clients, one plant" data-short="Final order" data-full="8" data-quick="8" hidden>
+  <header class="room-top">
+    <div class="room-in">
+      <p class="room-no">Station 14 of 14</p>
+      <h2 tabindex="-1">Three clients, one plant</h2>
+      <p class="room-q">Can you design it yourself?</p>
+      <div class="room-tools"></div>
+    </div>
+  </header>
+  <div class="room-body">
+
+    <div class="talk"><p>Three clients have sent in orders. For each one, set the machine, run it against generated traffic, and read the damage. There is often more than one answer that works, and one of these clients is asking for something they do not need.</p></div>
+    <div id="m-boss"></div>
+    <div class="row">
+      <div class="talk">
+        <h3>What you just practised</h3>
+        <p>Each order was the same five questions in the same order. <strong>Do we need to shard at all? What does the main query always know?</strong> That is your partition key. <strong>Is any single value of it too popular? How will the number of shards grow?</strong> And only then: <strong>how do we find things by the other fields?</strong></p>
+        <p>Product names come last. Two databases with the same answers to these questions will behave much alike. Two with different answers will not, whatever their marketing says.</p>
+      </div>
+      <div class="talk">
+        <h3>The loose end</h3>
+        <p>A customer sends 40 loyalty points to a friend. You take 40 from a record in one jar and add 40 to a record in another. The second machine restarts halfway, and 40 points are simply gone.</p>
+        <p>Shards scale because each one minds its own business, and this is the bill for that. Nothing at this plant can fix it. The cure is called a transaction, and it is <a href="../08-transactions/index.html">the next chapter</a>.</p>
+      </div>
+    </div>
+    <div class="take"><p>Start from the queries, pick a key that spreads load and answers the common one in a single shard, plan how it grows, and only then choose a product.</p></div>
+  </div>
+</section>
+
+<section class="room room--sheet wall-12" id="sheet" data-title="Recipe card" hidden>
+  <header class="room-top"><div class="room-in"><h2 tabindex="-1">Recipe card</h2><p class="room-q">The whole topic, for the two minutes before a meeting or an interview.</p></div></header>
+  <div class="room-body">
+    <div class="sheet-grid">
+      <div class="sh sh--a"><h3>Decide in this order</h3>
+        <ol><li>Can one bigger machine do it? Stop there.</li><li>Only reads hurting? Add replicas or a cache.</li><li>List your top three queries. The field they share is your candidate partition key.</li><li>Check that key: many distinct values, no single value dominating, not steadily growing if you use ranges.</li><li>Choose key ranges, a fixed number of hash shards, or hash ranges that split.</li><li>Decide who moves shards, and who holds the map.</li><li>For searches by another field, choose a local or global index.</li></ol></div>
+      <div class="sh sh--b"><h3>Ways to place keys</h3>
+        <div class="tbl" tabindex="0" role="region" aria-label="Comparison of placement schemes"><table><thead><tr><th scope="col">Scheme</th><th scope="col">Good at</th><th scope="col">Hurts when</th><th scope="col">Seen in</th></tr></thead><tbody>
+        <tr><th scope="row">Key ranges</th><td>Range scans; count follows data</td><td>Keys only grow: last shard is hot</td><td>HBase, Bigtable, CockroachDB, Vitess</td></tr>
+        <tr><th scope="row">Hash % machines</th><td>Fits in one line of code</td><td>Cluster changes size: almost all keys move</td><td>Old cache clients</td></tr>
+        <tr><th scope="row">Fixed shard count</th><td>Moving whole shards, simple table</td><td>Data outgrows the guess</td><td>Citus, Elasticsearch, Riak, Couchbase</td></tr>
+        <tr><th scope="row">Hash ranges</th><td>Even writes; splits on demand</td><td>You range-scan the partition key</td><td>DynamoDB, YugabyteDB, MongoDB (option)</td></tr>
+        <tr><th scope="row">Loop with many slices</th><td>Minimal moves, any machine may leave</td><td>Too few slices: uneven</td><td>Cassandra, ScyllaDB (older default)</td></tr></tbody></table></div></div>
+      <div class="sh sh--c"><h3>Numbers to remember</h3>
+        <ul><li>N to N + 1 machines: modulo moves N in every N + 1 keys, the ideal is 1 in N + 1.</li><li>Salt a key 50 ways: its writes are spread over 50 keys, and each read becomes 50.</li><li>1% slow shards, 100 asked: 63% of searches are slow.</li><li>If a split must also copy new writes, it can only finish while writes use less than half the disk speed. <span class="ours">Our simple model.</span></li><li>Shards you can move in minutes: roughly 1 to 50 GB. <span class="ours">Our rule of thumb.</span></li></ul></div>
+      <div class="sh sh--d"><h3>Local or global index</h3>
+        <dl><div><dt>Local</dt><dd>Write touches 1 shard. Search asks all. Always in step with the record.</dd></div><div><dt>Global</dt><dd>Search starts at 1 shard, then fetches records. A write touches several. May lag.</dd></div></dl></div>
+      <div class="sh sh--g"><h3>Who finds the shard</h3>
+        <dl><div><dt>Any node</dt><dd>Forwards if it does not own the shard. Often one extra hop.</dd></div><div><dt>Routing tier</dt><dd>Holds the map, stores no data. Example: <code>mongos</code>.</dd></div><div><dt>Client</dt><dd>Fewest hops. Must hear about every move.</dd></div><div><dt>The official map</dt><dd>Consensus (ZooKeeper, etcd, built-in Raft): one answer, may refuse. Gossip (Riak): always answers, may disagree.</dd></div></dl></div>
+      <div class="sh sh--h"><h3>Words worth keeping</h3>
+        <dl><div><dt>Partition key</dt><dd>The field that picks the shard.</dd></div><div><dt>Skew, hot shard, hot key</dt><dd>Uneven spread; the shard that suffers; the single key that causes it.</dd></div><div><dt>Rebalancing</dt><dd>Moving shards so the load is even again.</dd></div><div><dt>Pre-splitting</dt><dd>Declaring shards before there is data.</dd></div><div><dt>Resharding</dt><dd>Changing a fixed number of shards. Rewrites everything.</dd></div><div><dt>Scatter and gather</dt><dd>Ask all shards, merge the replies.</dd></div></dl></div>
+      <div class="sh sh--e"><h3>If an interviewer asks</h3>
+        <dl><div><dt>"How do you pick a partition key?"</dt><dd>Start from queries, then test spread, then test growth. Name the query you are making slower.</dd></div>
+        <div><dt>"What if one user is huge?"</dt><dd>Hashing will not help. Isolate the key, or salt it and pay on reads, only for that key.</dd></div>
+        <div><dt>"What happens when you add a node?"</dt><dd>Whole shards move, old owner serves until the copy is done, the map changes, late requests get forwarded.</dd></div>
+        <div><dt>"Why not split and rebalance automatically?"</dt><dd>You can, with limits. A slow machine mistaken for a dead one can set off copying that overloads the rest.</dd></div>
+        <div><dt>"Consistent hashing?"</dt><dd>Even spread, and the fewest possible keys move. Nothing to do with replica consistency.</dd></div></dl></div>
+      <div class="sh sh--f"><h3>On Monday</h3>
+        <ul><li>Find your biggest table, its size and its writes per second. How many years of room are left?</li><li>Ask which column would be its partition key, and which queries lack it.</li><li>Look for a customer or key with far more traffic than the rest.</li><li>Check whether any cache client still uses hash % servers.</li></ul>
+        <p class="ours">This list and the interview answers go beyond the chapter.</p></div>
+    </div>
+    <div class="taste" id="taste"><h3>Taste test</h3><p>Five questions, starting with ideas you have missed before.</p><div id="taste-box"></div></div>
+  </div>
+</section>
+</main>
+
+<dialog id="map" aria-labelledby="map-t"><div class="dlg-top"><h2 id="map-t">Plant map</h2><button type="button" class="dlg-x" data-close>Close</button></div><ol id="map-list"></ol><p><a href="#sheet" data-close>Recipe card</a></p><p><a href="../../index.html">All chapters</a></p></dialog>
+<dialog id="pace" aria-labelledby="pace-t"><div class="dlg-top"><h2 id="pace-t">Your pace</h2><button type="button" class="dlg-x" data-close>Close</button></div><div id="pace-box"></div><h3>Start again</h3><p>Empties every jar and forgets your answers on this device.</p><p><button type="button" class="btn btn--plain" id="wipe">Empty all jars</button> <span id="wipe-say" role="status"></span></p></dialog>
+
+<footer class="foot">
+  <p><a href="../06-replication/index.html">Previous: Replication</a> <a href="../08-transactions/index.html">Next: Transactions</a> <a href="../../index.html">All chapters</a> <a href="#start">Plant entrance</a> <a href="#sheet">Recipe card</a></p>
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+</footer>
+<script src="js/core.js"></script>
+<script src="js/art.js"></script>
+<script src="js/kit.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/figs.js"></script>
+<script src="js/app.js"></script>
+<script src="js/start.js"></script>
+<script src="js/load.js"></script>
+<script src="js/tenants.js"></script>
+<script src="js/ranges.js"></script>
+<script src="js/hash.js"></script>
+<script src="js/shards.js"></script>
+<script src="js/strip.js"></script>
+<script src="js/moving.js"></script>
+<script src="js/hot.js"></script>
+<script src="js/control.js"></script>
+<script src="js/routing.js"></script>
+<script src="js/index.js"></script>
+<script src="js/clients.js"></script>
+<script>App.open();</script>
+</body>
+</html>

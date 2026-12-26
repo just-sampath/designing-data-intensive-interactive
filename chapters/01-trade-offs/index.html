@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Counterweight: trade-offs in data systems architecture</title>
+<meta name="description" content="A workshop of hanging mobiles that teaches the big trade-offs behind data systems: live versus analytical, one machine versus many, own versus rent, and what you owe the people in your tables.">
+<meta name="theme-color" content="#c9deea">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%277%27%20fill%3D%27%23C9DEEA%27%2F%3E%3Cpath%20d%3D%27M16%202v7M5%2013Q16%206%2027%2011M5%2013v3M27%2011v7%27%20stroke%3D%27%2312222E%27%20stroke-width%3D%271.8%27%20fill%3D%27none%27%2F%3E%3Crect%20x%3D%271.5%27%20y%3D%2716%27%20width%3D%2710%27%20height%3D%278%27%20rx%3D%274%27%20fill%3D%27%23C62B1A%27%2F%3E%3Ccircle%20cx%3D%2726%27%20cy%3D%2722%27%20r%3D%274.6%27%20fill%3D%27%2317499A%27%2F%3E%3C%2Fsvg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wdth,wght@0,75..100,400..700;1,75..100,400..700&family=Tilt+Warp:XROT,YROT@-45..45,-45..45&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/exhibits.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="rail">
+  <a class="rail-home" href="../../index.html">All chapters</a>
+  <a class="rail-brand" href="#home">Counterweight</a>
+  <nav class="rail-rooms" aria-label="Rooms"></nav>
+  <button class="rail-menu" type="button" aria-haspopup="dialog"><span class="rail-where">Rooms</span></button>
+</header>
+<noscript><p class="noscript">The mobiles in this workshop run on JavaScript. Turn it on to use them.</p></noscript>
+
+<main id="main" tabindex="-1">
+
+<section class="home" id="view-home" aria-labelledby="site-title">
+  <div class="home-text">
+    <h1 id="site-title">Counterweight</h1>
+    <p class="lede">Every choice in system design is a beam with weight on both sides. In this workshop you hang the weights yourself and see which way each one tips.</p>
+    <div class="pace" id="pace"></div>
+    <div class="home-go" id="home-go"></div>
+    <p class="home-note">The mobile is your map. Finished rooms get painted, and the whole thing hangs level once every room is done. Tug a plate if you like.</p>
+  </div>
+  <nav class="home-mobile" id="contents" aria-label="Rooms in this chapter"></nav>
+  <div class="home-left" id="left-out"></div>
+</section>
+
+<section class="room" data-room="basics" hidden>
+  <div class="words">
+    <div class="bit"><h3>What makes an app data-intensive</h3>
+      <p>Think of the last thing at work that kept someone up at night. If it was about data (too much of it, two people changing it at once, copies that disagree, a crash halfway through a write) you were working on a <dfn>data-intensive</dfn> application. Most backend work is like this. The processor is rarely the problem; keeping data safe, correct, quick to reach and available is.</p>
+      <p>The other kind is <dfn>compute-intensive</dfn>: rendering a film, folding a protein. There the hard part is splitting one giant calculation across processors.</p></div>
+    <div class="bit"><h3>Meet Driftline</h3>
+      <p>Our practice company rents out kayaks from 60 lakeside docks through an app. You will borrow its problems all the way through.</p>
+      <p>On day one its data fits in a spreadsheet, and a spreadsheet would be the right answer. Growth is what turns easy choices into heavy ones: more data than one machine holds, and more kinds of question than one tool answers well.</p></div>
+  </div>
+  <div class="bay" data-ex="blocks"></div>
+  <div class="words">
+    <div class="bit"><h3>Gluing blocks together is design</h3>
+      <p>You have probably shipped something with a database and a Redis cache. The moment your code keeps those two in step, you have built a small data system of your own, with its own ways to go wrong. For example, a dock changes its price. Your code updates the database, then crashes before it clears the cache, and for ten minutes customers see the old price. Neither product did anything wrong. The mistake is in your glue.</p>
+      <p>That is why there is no best database or best cache, only one that suits the job in front of you. The skill is knowing what to ask: how much data, who reads it, how fresh it must be, and what happens if it is lost.</p></div>
+    <div class="bit"><h3>Frontend and backend</h3>
+      <p>Tap “Rent” in the Driftline app. The screen you tapped is the <dfn>frontend</dfn>: code running on the user’s own device, in a phone app or a browser page. It sends a request over HTTP, or over a WebSocket, which is a connection that stays open so that either side can speak. What picks up the request is the <dfn>backend</dfn>, code running on your servers.</p>
+      <p>Count whose data each side has to hold. Your phone needs to know about your rental. The backend has to keep thousands of paddlers straight while they all tap at once. That is why the hard data problems gather there, even when the app keeps a few things on the phone to get through a patch of no signal.</p>
+      <p>Behind the backend code stand the databases and caches, and often a <dfn>message queue</dfn>, where one program leaves work for another to pick up. The collective name for all this is <dfn>data infrastructure</dfn>.</p></div>
+  </div>
+  <div class="bay" data-ex="stateless"></div>
+  <div class="words">
+    <div class="bit"><h3>Stateless servers</h3>
+      <p>An app server is <dfn>stateless</dfn> when it forgets each request as soon as it has answered. Whatever has to last is kept elsewhere: with the user, in a cookie for example, or in the data infrastructure.</p>
+      <p>This sounds like a limitation and turns out to be a gift. Any server can take any request, so you can add ten of them on Saturday and switch them off on Sunday. The hard part has not gone away, though. It has moved into the data layer, and the rest of this chapter is about what happens there.</p></div>
+  </div>
+  <details class="fold">
+    <summary>Same data, different people</summary>
+    <p>At Driftline the app team wants a rental to start in under a second. Finance wants every rental since launch, to the cent. The growth team wants to try odd questions nobody has asked before. All three read the same rentals.</p>
+    <p>They will pull an architecture in different directions, often without saying so out loud. When a design review gets heated for no obvious reason, ask each person what they need the data to do. Usually nobody has written it down.</p>
+  </details>
+</section>
+
+<section class="room" data-room="questions" hidden>
+  <div class="bay" data-ex="scan"></div>
+  <div class="words">
+    <div class="bit"><h3>Two shapes of work</h3>
+      <p>Opening one rental by its ID is a <dfn>point query</dfn>: use a key, touch a handful of rows. A database busy with lots of these small reads and writes for people waiting at a screen is doing <dfn>online transaction processing</dfn>, or <dfn>OLTP</dfn>.</p>
+      <p>Asking for July takings per dock reads a mountain of rows and hands back a tiny summary. That is <dfn>online analytical processing</dfn>, or <dfn>OLAP</dfn>.</p>
+      <p>An index, which is a sorted list telling the database where each key lives, rescues the first kind and hardly helps the second. If you know which locker holds your jacket, you open one door. If you want to know how many jackets there are, you open them all.</p></div>
+    <div class="bit"><h3>How to read the two names</h3>
+      <p>The T is for <b>transaction</b>, a word that databases borrowed from shopkeeping and never gave back. Liking a photo counts as one now, though no money moves. In this chapter, take it to mean quick reads and writes with somebody waiting. Its strict meaning, several operations that the database treats as a single unit, gets a chapter of its own later.</p>
+      <p>The O is for <b>online</b>, and it does less work. In OLTP it tells you that people are using the system live. In OLAP it is anyone’s guess. It probably hints that analysts explore as they go, instead of receiving a fixed report every month.</p></div>
+  </div>
+  <div class="bay" data-ex="queryBeam"></div>
+  <div class="words">
+    <div class="bit"><h3>Seven clues</h3>
+      <p>When you meet a new system, or an interviewer describes one, look for these clues. Most of them usually lean the same way.</p>
+      <ul>
+        <li><b>Would today’s values be enough?</b> If so, think OLTP. If it needs the story of how things got that way, think OLAP.</li>
+        <li><b>When was the question written?</b> Last month by a developer, or just now by a curious analyst.</li>
+        <li><b>How many questions arrive?</b> Thousands of featherweights a second, or a handful of monsters.</li>
+        <li><b>How much does each one read?</b> A few records found by key, or a large part of the table boiled down to totals.</li>
+        <li><b>Who is waiting?</b> A customer, or a machine that needs one fact at once. Otherwise a colleague, or a program, hunting for a pattern.</li>
+        <li><b>How does new data get in?</b> One small change at a time as people act, or by the truckload and from event feeds.</li>
+        <li><b>How big is it?</b> The weakest clue. Live databases often hold gigabytes up to a few terabytes; keep all the history and you reach terabytes to petabytes.</li>
+      </ul></div>
+  </div>
+  <div class="words">
+    <div class="bit"><h3>Operational and analytical systems</h3>
+      <p>Your services and their databases are the <dfn>operational</dfn> side. Data is born there, because a user did something, and your code reads and changes it.</p>
+      <p>The <dfn>analytical</dfn> side holds a copy that people study but do not edit. It is arranged for big questions, often with a very different layout on disk.</p>
+      <p>The two are usually separate machines running separate software. The next room shows what goes wrong when they are not.</p></div>
+    <div class="bit"><h3>Why nobody types SQL into the app</h3>
+      <p>On the live side, queries are written by developers and shipped with the code. Open the door to free-form SQL and a user could read rows that are not theirs, or lock up the database for everyone. You might run a one-off query while hunting a bug, and that is about it.</p>
+      <p>On the analytical side, free-form questions are the whole point. Nobody can list next week’s questions in advance, so an analyst needs the whole of SQL. Many never type it: they drag a chart together in a tool like Tableau or Power BI, and the tool writes the query.</p></div>
+  </div>
+  <details class="fold">
+    <summary>Who is who on the data side</summary>
+    <dl class="who">
+      <div><dt>Backend engineer</dt><dd>Builds the services that create and change data.</dd></div>
+      <div><dt>Business analyst</dt><dd>Turns data into reports that help managers decide. The field is called <dfn>business intelligence</dfn>, or BI.</dd></div>
+      <div><dt>Data scientist</dt><dd>Looks for patterns nobody has noticed yet, and builds parts of the product that learn from data, such as a forecast of how many kayaks each dock needs on Saturday.</dd></div>
+      <div><dt>Data engineer</dt><dd>Connects the live side to the analytical side and keeps the plumbing healthy.</dd></div>
+      <div><dt>Analytics engineer</dt><dd>Shapes and models the copied data so the analysts and scientists can use it.</dd></div>
+    </dl>
+  </details>
+  <details class="fold">
+    <summary>The databases in between</summary>
+    <p>Suppose Driftline shows each dock owner a live chart of today’s rentals. It adds up a great many rows, yet a customer is staring at the screen waiting for it. This is <dfn>product analytics</dfn>, or real-time analytics. ClickHouse, Druid and Pinot are built for it: they take in new events as they happen and aim for low <dfn>latency</dfn>, which means a short wait for each answer.</p>
+    <p>A classic analytical database makes the opposite bet. It loads data in batches and aims for high <dfn>throughput</dfn>: the most work done per hour, even if any single answer takes a while.</p>
+  </details>
+</section>
+
+<section class="room" data-room="warehouse" hidden>
+  <div class="bay" data-ex="contention"></div>
+  <div class="words">
+    <div class="bit"><h3>The data warehouse</h3>
+      <p>A <dfn>data warehouse</dfn> is a second database that exists for questions. It receives copies from every operational system in the company, and analysts can hammer it without a single customer noticing. Around 1990, large firms moved their reporting off the live databases and onto these, and the habit has lasted.</p>
+      <p>It helps to picture how many live systems there are. Even Driftline has seven: rentals, payments, staff rota, repairs, stock, accounts and email. Nobody planned that. Each one solved a problem, got its own database and its own owner, and now goes its own way. A large company has hundreds.</p></div>
+    <div class="bit"><h3>Speed is not the only reason</h3>
+      <p>Say finance asks whether rainy days cost more in wages than they earn. Even with customers out of the picture, three things stand in the way.</p>
+      <ul>
+        <li><b>The door is locked.</b> The wages system probably sits on a private network that analysts may not enter, and for good reason.</li>
+        <li><b>The tables are the wrong shape.</b> They were laid out for changing one row quickly, so the question is awkward to write and slow to run.</li>
+        <li><b>The data is scattered.</b> Wages live in the rota system and takings in the rentals database, and neither can see the other. Data shut away like that is a <dfn>data silo</dfn>.</li>
+      </ul>
+      <p>One shared, read-only copy settles all of it.</p></div>
+  </div>
+  <div class="bay" data-ex="etl"></div>
+  <div class="words">
+    <div class="bit"><h3>ETL, or ELT</h3>
+      <p><dfn>ETL</dfn> means extract, transform, load: pull data out, clean and reshape it, then put it in the warehouse. The middle step is where most of the work hides. Somebody has to decide that “D-07”, “7” and “d07” are the same dock, and what to do with a missing amount.</p>
+      <p>Swap the last two steps and you have <dfn>ELT</dfn>: load first, and let the warehouse do the reshaping with its own horsepower. You store more, and in return you can change your mind later.</p>
+      <p>The first step has a choice in it too. You can copy everything on a schedule, say every night, or follow the source’s changes as they happen. The first is simple and stale; the second is fresh and never lets you rest.</p></div>
+    <div class="bit"><h3>When the source is someone else’s product</h3>
+      <p>Driftline’s newsletters live in a rented email tool. Do people who open them rent more often? The email tool knows the first half and Driftline knows the second, so neither can answer alone. Somebody has to page through the vendor’s API every night and load the result into the warehouse. That chore is so common that you can buy it ready made: look up Airbyte or Fivetran before you write your own.</p></div>
+  </div>
+  <details class="fold">
+    <summary>Could one database do both?</summary>
+    <p>That is the promise of <dfn>HTAP</dfn>, hybrid transactional and analytical processing. It suits a single application that needs both at once. A fraud check is the usual case: scan a card’s recent history, then approve or refuse this one payment, all within moments.</p>
+    <p>Two cautions. Open up many HTAP products and you find an OLTP engine and an OLAP engine behind one front door, so knowing the difference still helps. And HTAP does not replace the warehouse. A company tends to have many operational databases, ideally one per service, and one warehouse where all of them can be joined.</p>
+    <p>With or without HTAP, notice what growth does. A small firm runs everything on one Postgres and is right to. Then one job after another outgrows the shared tool and gets a tool of its own.</p>
+  </details>
+</section>
+
+<section class="room" data-room="truth" hidden>
+  <div class="bay" data-ex="truth"></div>
+  <div class="words">
+    <div class="bit"><h3>Could you rebuild it?</h3>
+      <p>Some plates can be smashed and put back. Anything you could work out again from somewhere else is <dfn>derived data</dfn>. A cache qualifies: when it comes up empty, your code asks the database and fills it again. So do indexes, columns copied into a second table (<dfn>denormalised</dfn> data), precomputed summary tables (<dfn>materialised views</dfn>) and trained models.</p>
+      <p>Why keep copies you could do without? Speed. Each one is laid out for some kind of reading, and a single source can feed as many of them as you need.</p></div>
+    <div class="bit"><h3>What is left is the record</h3>
+      <p>The plate with nothing above it to rebuild from is the <dfn>system of record</dfn>, or source of truth. New facts land here before they land anywhere else, and each is kept in one place only, a layout known as <dfn>normalised</dfn>.</p>
+      <p>When two systems disagree, nobody holds a vote. This one is right, because that is the job you gave it.</p></div>
+  </div>
+  <div class="bay" data-ex="roles"></div>
+  <div class="words">
+    <div class="bit"><h3>Why draw the line at all</h3>
+      <p>Write the source next to every box on your architecture diagram, and half the arrows explain themselves. You know what needs a backup, what may be deleted on a bad day, and in which direction to look when two screens disagree.</p>
+      <p>Expect the analytical side to be derived almost from end to end. A live service is usually a mix: the tables your customers write to are the record, and the indexes and caches around them are not.</p></div>
+    <div class="bit"><h3>The catch</h3>
+      <p>Somebody has to refresh the copies when the original changes. A database looks after its own tables and indexes very well. Ask it to keep a cache or a search index in some other product up to date and most offer little help, so passing the change along falls to you. Building that path well is a big theme later in the book.</p></div>
+  </div>
+  <div class="words">
+  <aside class="extra"><h3>Three ways a copy hears about a change</h3><p><b>Your code writes to both places.</b> Easy to build, and wrong as soon as it crashes between the two writes. <b>A job rebuilds the copy on a schedule.</b> Dependable, and always a little behind. <b>The copy follows the database’s own log of changes</b>, which is called change data capture. More to set up, and usually the sturdiest of the three.</p></aside>
+  <aside class="extra"><h3>Try this on Monday</h3><p>List every place at work that stores a customer’s email address. Mark one as the record. For each of the others, write down how it hears about a change. The blanks are your next incident.</p></aside>
+  </div>
+</section>
+
+<section class="room" data-room="lake" hidden>
+  <div class="bay" data-ex="catch"></div>
+  <div class="words">
+    <div class="bit"><h3>The data lake</h3>
+      <p>A warehouse wants tidy tables. A <dfn>data lake</dfn> takes files, any files: database exports in Avro or Parquet (two common file formats for tables), photos, GPS traces, free text, audio. Nothing has to match a schema on the way in. It usually sits on <dfn>object storage</dfn>, a service such as Amazon S3 that keeps whole files for little money, so it is cheap as well as flexible.</p>
+      <p>The difference is when you decide what the data means. A warehouse makes you decide before you store it. A lake lets you store it today and decide when you read it.</p></div>
+    <div class="bit"><h3>Why data scientists want it</h3>
+      <p>Driftline wants to predict how many kayaks each dock will need on Saturday. A model learns from a grid of numbers, so somebody has to turn “rainy, school holiday, Dock 14” into columns of numbers. Those columns are <dfn>features</dfn>, and working out which ones help the model is <dfn>feature engineering</dfn>.</p>
+      <p>Some material is even further from a table: complaints buried in reviews (a job for <dfn>natural language processing</dfn>), or a crack in a hull photo (<dfn>computer vision</dfn>). Steps like these are painful to write in SQL. People have tried to build machine learning into it, but most data scientists still reach for pandas and scikit-learn in Python, for R, or for Spark when the data is too large for one machine. Those tools are happiest with files.</p></div>
+  </div>
+  <div class="words">
+    <div class="bit"><h3>Raw first</h3>
+      <p>Suppose the nightly job drops cancelled rentals, because nobody asked about them. In spring somebody does, and last year’s are gone. If the lake had kept the untouched export, the job could simply run again with a new rule. This habit goes by the name of the sushi principle: serve it raw. The warehouse is then one customer of the lake among several. ETL has grown into <dfn>data pipelines</dfn> with many branches.</p>
+      <p>So lake and warehouse are partners more often than rivals. Analysts stay with the tidy tables, data scientists go to the raw files, and both can be traced back to the same source.</p></div>
+    <div class="bit"><h3>Someone has to run it</h3>
+      <p>Once decisions hang on a pipeline, it needs tests, monitoring and owners like any other service. That movement is called <dfn>DataOps</dfn>. Its strict cousin is <dfn>data governance</dfn>: knowing what you hold, who may use it, and where it went. Privacy law has made that part hard to put off.</p></div>
+  </div>
+  <div class="bay" data-ex="fraud"></div>
+  <div class="words">
+    <div class="bit"><h3>Files on a schedule, or a stream of events</h3>
+      <p>When analytics works on files, you rerun the whole analysis now and then, and the answer is as old as the last run. With a <dfn>stream</dfn>, each event is handled as it arrives, and the answer is seconds old.</p>
+      <p>Neither is better in general. Ask what an hour of delay costs you. For next year’s budget it costs nothing. For a stolen card, or someone abusing your service, it costs money every minute.</p></div>
+    <aside class="extra"><h3>How a lake goes bad</h3><p>If nobody writes down what the files are, where they came from and who owns them, a lake turns into what people call a data swamp: plenty of data that no one trusts. A short catalogue entry per data set prevents most of it.</p></aside>
+  </div>
+  <details class="fold">
+    <summary>The trip back: reverse ETL</summary>
+    <p>Analysis is most useful when it changes what the product does. Suppose the analytical side works out which kayak suits which paddler. Copying those answers back into the operational database, so the app can show them, is <dfn>reverse ETL</dfn>.</p>
+    <p>A trained model makes the same trip. Tools such as MLflow, Kubeflow and TFX package a model built on the analytical side and run it on the live side.</p>
+  </details>
+</section>
+
+<section class="room" data-room="many" hidden>
+  <div class="words">
+    <div class="bit"><h3>What distributed means</h3>
+      <p>Several machines that work together by sending messages over a network form a <dfn>distributed system</dfn>. Each participating process is a <dfn>node</dfn>, and a group of machines sharing one job is often called a <dfn>cluster</dfn>. If your API talks to a separate Postgres server, you already run a small distributed system.</p></div>
+    <div class="bit"><h3>Nine good reasons, and plenty of bad ones</h3>
+      <p>“Distributed” is not a badge of quality. It is a price you pay to get something you need. Below are real requirements from four stages of Driftline’s life. Some leave no choice but many machines. Others sound impressive and fit on one. The lists after it give each reason its proper name, in brackets, for when you need to say it in a meeting or an interview.</p></div>
+  </div>
+  <div class="bay" data-ex="reasons"></div>
+  <div class="words">
+    <div class="bit"><h3>You have no choice</h3>
+      <ul>
+        <li><b>People apart</b> (inherent distribution). Two users on two phones already need a network between them.</li>
+        <li><b>Services calling services.</b> If the data sits in one service and the work happens in another, bytes must travel.</li>
+        <li><b>Law</b> (data residency). Some countries insist that data about their people is kept and processed at home. The rule may cover health or bank records only, or nearly everything.</li>
+      </ul></div>
+    <div class="bit"><h3>One box is not enough</h3>
+      <ul>
+        <li><b>Failure</b> (<dfn>fault tolerance</dfn>, or high availability). When a machine, or a whole building, goes dark, another must already be there to take over.</li>
+        <li><b>Size</b> (<dfn>scalability</dfn>). The data or the work has outgrown the largest machine you can sensibly get.</li>
+        <li><b>Special hardware.</b> Storage wants lots of disks, analysis wants memory and processors, and training a model wants graphics chips. One machine that is good at everything is a poor buy.</li>
+      </ul></div>
+    <div class="bit"><h3>Spread out is better</h3>
+      <ul>
+        <li><b>Distance</b> (<dfn>latency</dfn>, the time you wait for an answer). A server near the user saves every request a trip round the world.</li>
+        <li><b>Uneven load</b> (<dfn>elasticity</dfn>). Add machines for the rush and return them afterwards, so you pay for what you use.</li>
+        <li><b>Clean power</b> (sustainability). Work that can wait may run wherever and whenever the grid has wind and sun to spare, which can be cheaper as well.</li>
+      </ul></div>
+  </div>
+  <div class="words">
+    <div class="bit"><h3>It applies to what you buy, too</h3>
+      <p>These reasons hold for services your team writes and for software off the shelf. A database that spreads itself over five machines is spending the same money for the same reasons.</p></div>
+    <div class="bit"><h3>The default</h3>
+      <p>Stay on one machine for as long as you honestly can. Several of the nine reasons cannot be argued with, and when one of those lands on your beam, go. “It might get big” is not one of them. The next room shows what the move costs.</p></div>
+  </div>
+</section>
+
+<section class="room" data-room="network" hidden>
+  <div class="bay" data-ex="lostReply"></div>
+  <div class="words">
+    <div class="bit"><h3>Silence tells you nothing</h3>
+      <p>Inside one program, a function returns or throws. Over a network there is a third outcome: no answer in time. The request may have been lost. The server may have died, or be so busy that it gets to you after you have given up. Or the work is finished and only the reply is missing. From your side these all look the same, so a blind retry can do the job twice.</p>
+      <p>This is the root of a surprising share of the trouble in this field. Every call you turn into a network call gains this third outcome, and somebody has to decide what the code does about it.</p></div>
+    <div class="bit"><h3>Slow, even when it works</h3>
+      <p>A call to another machine in the same building takes many thousand times longer than calling a function. For big data it is often cheaper to send the code to the machine that holds the data than to haul the data to the code.</p></div>
+  </div>
+  <div class="bay" data-ex="cluster"></div>
+  <div class="words">
+    <div class="bit"><h3>More machines, more talking</h3>
+      <p>Splitting a job over machines shrinks the thinking and adds talking: starting workers, sharing out the data, collecting results, waiting for the slowest. The thinking shrinks a little less with every machine you add, and the talking keeps growing. At some point the lines cross.</p>
+      <p>Researchers made this uncomfortable in 2015. They took published results for big data systems running on more than a hundred processor cores, wrote plain single-threaded versions of the same graph calculations, and beat several of them on one laptop.</p></div>
+    <div class="bit"><h3>One machine has had good years</h3>
+      <p>What counts as a big job keeps changing. Work that filled a rack ten years ago often fits on one server today, because each server has become so much stronger. One box is also far easier to run, to test and to explain to the next person. Treat it as the thing a cluster has to beat.</p>
+      <p>Some good databases are built for exactly this. They run inside your own process, with no server to look after: <b>SQLite</b> for everyday reads and writes, <b>DuckDB</b> for analysis, <b>Kùzu</b> for graphs, meaning data about how things are connected.</p></div>
+  </div>
+  <details class="fold">
+    <summary>How far away is a call?</summary>
+    <div data-ex="ladder"></div>
+  </details>
+  <aside class="extra"><h3>One machine is bigger than you think</h3><p>Servers with hundreds of cores and terabytes of memory can be rented by the hour. If someone proposes a cluster, time the job on one of those first. One warning about the names on this page: Kùzu’s original repository was archived in October 2025, so check the state of its successors before you build on it.</p></aside>
+</section>
+
+<section class="room" data-room="tracing" hidden>
+  <div class="bay" data-ex="trace"></div>
+  <div class="words">
+    <div class="bit"><h3>Observability</h3>
+      <p>When a page is slow and nine services took part, which one do you blame? You can only find out if the system has been leaving notes about itself. <dfn>Observability</dfn> is the practice of collecting those notes so that you can question them later: how is checkout doing overall, and what happened to this one customer at 10:42? A <dfn>trace</dfn> follows a single request across services. OpenTelemetry, Zipkin and Jaeger are common tools for it.</p></div>
+  </div>
+  <div class="bay" data-ex="agree"></div>
+  <div class="words">
+    <div class="bit"><h3>Consistency becomes your job</h3>
+      <p>One database can keep its own data consistent. If rentals and payments each have a database, nothing makes sure they agree except your code. A rental can be saved while its payment is not, and no error message will tell you.</p>
+      <p>So decide in advance what happens in the gap. Who notices a missing payment, how soon, and what do they do about it?</p></div>
+    <div class="bit"><h3>Why not save both or neither?</h3>
+      <p>You can. A <dfn>distributed transaction</dfn> makes two databases save together or not at all. You will rarely see one between small services, for the reason you just watched: when payments stops, rentals has to stop as well.</p>
+      <p>That is the very dependence teams split up to escape. Besides, not every database can take part.</p></div>
+  </div>
+</section>
+
+<section class="room" data-room="services" hidden>
+  <div class="bay" data-ex="teams"></div>
+  <div class="words">
+    <div class="bit"><h3>From client and server to microservices</h3>
+      <p>The usual way to spread a system out is to have clients ask and servers answer, mostly over HTTP. One process can be both: your rentals service answers the app and asks the payments service. This style was long called <dfn>service-oriented architecture</dfn>. Its stricter descendant, <dfn>microservices</dfn>, gives each service one job, one API and one team that owns it.</p></div>
+    <div class="bit"><h3>What you gain</h3>
+      <p>Behind its API, a service can be rewritten from top to bottom and no caller needs to know. So each team releases when it is ready, without a meeting. It can also choose machines that suit the work: plenty of memory for one, a small cheap box for another.</p>
+      <p>That freedom only holds if <b>the database is private too</b>. Let another team read your tables and every column becomes a promise. Rename one, and something you have never heard of stops working. Their heavy query can also slow down your service.</p></div>
+    <div class="bit"><h3>What you pay</h3>
+      <ul>
+        <li>An API is hard to change once others depend on it.</li>
+        <li>Every service needs its own deploys, scaling, logs, health checks and somebody on call. Tools such as Kubernetes, which places containers on machines and restarts them when they fail, supply the scaffolding.</li>
+        <li>To try out one service on your laptop, you have to start the ones it calls.</li>
+        <li>Function calls become network calls, with every problem you met two rooms ago.</li>
+      </ul></div>
+  </div>
+  <div class="bay" data-ex="apiField"></div>
+  <div class="words">
+    <div class="bit"><h3>A fix for people</h3>
+      <p>The strongest reason to split has little to do with code. It is about people: many teams, one codebase, everyone waiting for everyone. Three developers do not have that problem. For them the simplest thing that works is the better design.</p>
+      <p>Services and the cloud are separate choices, too. Plenty of services run in a company’s own server room, and plenty of single applications run in the cloud.</p></div>
+  </div>
+</section>
+
+<section class="room" data-room="functions" hidden>
+  <div class="bay" data-ex="coldstart"></div>
+  <div class="words">
+    <div class="bit"><h3>Serverless</h3>
+      <p>With <dfn>serverless</dfn>, or <dfn>function as a service</dfn>, you hand over a function and nothing else. When a request arrives, the provider finds a machine, runs your code and takes the machine away again. You pay for the seconds in between, like a taxi that charges nothing while it waits.</p>
+      <p>A rented virtual machine is more like a hire car. You pick the size, you decide when to collect it and when to hand it back, and it costs the same parked as moving.</p></div>
+    <div class="bit"><h3>The name fibs a little</h3>
+      <p>There are still servers. You just cannot count on meeting the same one twice. Providers cap how long a call may run, often at fifteen or thirty minutes, and limit which runtimes you can use, and a function that has been idle can be slow to wake: a <dfn>cold start</dfn>. The word has spread, too. BigQuery, Google’s data warehouse, uses it, and so do several hosted versions of Kafka, a system for streams of events. There it means that the service sizes itself and charges by use.</p></div>
+    <div class="bit"><h3>Where it fits</h3>
+      <p>Good jobs for a function are short, arrive unevenly and keep nothing between runs: making thumbnails, answering a webhook, tidying a file when it lands. You have met that last condition before. A function is a stateless server taken to its limit.</p>
+      <p>Poor fits are long jobs, work that is busy all day, and anything where the first caller of the morning cannot wait.</p></div>
+  </div>
+  <aside class="extra"><h3>Softening a cold start</h3><p>Keep the package small, and load only what the function needs. Many providers will also keep a few copies warm for you. That works, and it means paying for idle time again, which was the thing you were trying to avoid.</p></aside>
+</section>
+
+<section class="room" data-room="rent" hidden>
+  <div class="bay" data-ex="spectrum"></div>
+  <div class="words">
+    <div class="bit"><h3>Two separate questions</h3>
+      <p>Who writes the software, and who keeps it running? A useful first cut: do it yourself when it is what makes your business special (its <dfn>core competency</dfn>), and buy it when it is routine. Driftline builds its own dock-lock firmware because nobody else has one. It has never thought of writing payroll software. Everyone needs payroll, and nobody picks a kayak company for it.</p>
+      <p>At the far end is <dfn>SaaS</dfn>, software as a service: somebody else wrote it, somebody else runs it, and you use it through a web page or an API. In between lies most of the software you know, written by others, open source or bought, and installed by you.</p></div>
+    <div class="bit"><h3>On premises, more or less</h3>
+      <p>Ask who is woken when a disk dies. If the answer is one of your own people, you are <dfn>on premises</dfn>, even when “the premises” are three shelves in somebody else’s data centre. If the provider swaps the disk and you only look after the software on top, you are on rented virtual machines. That is <dfn>IaaS</dfn>, infrastructure as a service.</p>
+      <p>Someone will ask whether you deploy with Kubernetes. It is a fair question and a smaller one. It changes how software gets onto machines, and rarely what your data system looks like.</p></div>
+  </div>
+  <div class="bay" data-ex="loadDraw"></div>
+  <div class="words">
+    <div class="bit"><h3>When owning is cheaper</h3>
+      <p>Your load is steady and somebody on the team already runs this kind of system well. Then machines earn their keep all day, and you can tune everything to your own workload, which a provider will not do for you.</p></div>
+    <div class="bit"><h3>When renting is cheaper</h3>
+      <p>Your load jumps about, or nobody knows how to run the thing. Hiring and training are expensive. A provider that looks after the same system for thousands of customers may well do it better than you would, and you can start this afternoon instead of next quarter.</p></div>
+    <div class="bit"><h3>Analytics is the spikiest of all</h3>
+      <p>A big question wants a hundred machines for one minute, then nothing until the next question. Scheduled reports can queue and take turns. A person waiting at a screen cannot, and the faster they want an answer, the sharper the spike. With small datasets none of this matters much.</p></div>
+  </div>
+  <aside class="extra"><h3>It can go both ways</h3><p>The software company 37signals left the public cloud in 2023 and has reported savings in the millions, on steady load with an experienced operations team. Read that as a case of steady load plus skill, not as advice for everyone.</p></aside>
+</section>
+
+<section class="room" data-room="control" hidden>
+  <div class="bay" data-ex="vendor"></div>
+  <div class="words">
+    <div class="bit"><h3>What you really hand over is control</h3>
+      <p>When you run a system yourself, a bad day is hard work, but there is always something you can do. When you rent it, you may only be able to wait, ask or leave. You cannot add the missing feature, restart the broken server or read its logs.</p>
+      <p>Leaving is the part to plan for. If other companies offer the same API, you can move. If the API is unique, your code is written for one supplier, and so is your budget. That is <dfn>vendor lock-in</dfn>.</p></div>
+    <div class="bit"><h3>You also hand over trust</h3>
+      <p>The provider holds your customers’ data, so its security becomes part of yours, and so does the paperwork for privacy rules. And it lives somewhere: if two governments fall out, a foreign service can be closed to you by law, however good its engineers are.</p>
+      <p>None of this makes renting a mistake. Most new systems are built that way. It means the price on the web page is not the whole price.</p></div>
+  </div>
+  <div class="words">
+    <div class="bit"><h3>Most places end up with both</h3>
+      <p>Older systems were there before the cloud. Some needs are too particular for any provider. A trading firm that counts microseconds wants its own machines, tuned down to the network card. So <dfn>hybrid</dfn> setups are normal, with some parts rented and some owned.</p></div>
+  </div>
+</section>
+
+<section class="room" data-room="native" hidden>
+  <div class="bay" data-ex="survive"></div>
+  <div class="words">
+    <div class="bit"><h3>Hosted is not the same as cloud native</h3>
+      <p>Almost any database can be installed on somebody else’s servers and sold as a service. A <dfn>cloud native</dfn> system was designed around what a cloud offers. </p>
+      <p>What does that buy you? The data lives in a shared storage service, so a dead machine can be replaced without copying its disk back first, and you can swap in bigger or smaller machines for the same reason. The data can outgrow any single server. And with fewer layers pretending to be old hardware, the same processors often get more done.</p></div>
+    <div class="bit"><h3>How to tell which you have</h3>
+      <p>Ask what it needs to run. PostgreSQL, MongoDB or ClickHouse need a computer: some processors, some memory, a folder and a network. You could install them on the laptop in front of you. A few programs want special parts, such as graphics chips for machine learning, but ordinary computers are the rule.</p>
+      <p>Aurora, Snowflake and BigQuery are not like that, and nor are Google’s Spanner, Azure’s Hyperscale database and its Synapse warehouse. Each was designed as a set of services leaning on other services inside a provider’s buildings, not as a program with a folder.</p></div>
+    <div class="bit wide"><h3>Four places to keep bytes</h3>
+      <p>Cloud providers call a rented machine an <dfn>instance</dfn>. Instances come and go, so ask of each place below: does the data go with them?</p>
+      <ul>
+        <li><b>A local disk</b> is fast and goes when its machine goes. That happens in a crash, and also when you simply move to a bigger machine. So cloud systems treat it as <dfn>ephemeral</dfn>, good for a cache and nothing more.</li>
+        <li><b>RAID</b> keeps copies on several disks in one box. Programs do not notice it is there. It survives a dead disk and nothing worse.</li>
+        <li><b>A virtual disk</b>, such as Amazon EBS, can be unplugged from one machine and plugged into another. It lets old software run in the cloud unchanged. But it is a network service imitating a <dfn>block device</dfn>, the kind of disk that reads and writes small fixed pieces, typically 4 KiB. Every piece crosses the network, which costs time, and a network hiccup looks like a broken disk.</li>
+        <li><b>Object storage</b>, such as S3, gives up the pretence. Whole files in, whole files out, spread over many machines that you never see. You cannot fill it up, and losing some of its machines does not lose your files.</li>
+      </ul></div>
+    <aside class="extra"><h3>The line can move</h3><p>Google now also offers Spanner Omni, an edition of Spanner that you install on machines of your own. So ask about the particular edition in front of you: which services does it expect to find underneath, and who runs those?</p></aside>
+  </div>
+  <div class="bay" data-ex="tower"></div>
+  <div class="words">
+    <div class="bit"><h3>Services built on services</h3>
+      <p>Traditional software is built on what the operating system offers: files, memory, processors. Cloud native software is built on other cloud services as well. Object storage hides the machines. A warehouse such as Snowflake keeps its files there and adds SQL. Other products are built on Snowflake in turn.</p>
+      <p>Each layer up saves you work and narrows what you can do. If your need matches what a layer was made for, take it and be glad. If it does not, you will spend longer fighting the product than you would have spent building one layer down.</p></div>
+  </div>
+</section>
+
+<section class="room" data-room="shared" hidden>
+  <div class="bay" data-ex="workers"></div>
+  <div class="words">
+    <div class="bit"><h3>Storage and compute part ways</h3>
+      <p>On a normal server one box holds the disk and does the thinking. Cloud native systems split the two. Files stay in the object store, and whatever does the analysis runs elsewhere and fetches them. You can grow either one alone, and you pay with network traffic.</p>
+      <p>The word for this is <dfn>disaggregation</dfn>, or just “separating storage and compute”. It turns up in nearly every cloud database’s sales pitch, so it is worth being able to say what it costs.</p></div>
+    <div class="bit"><h3>Small rows, big files</h3>
+      <p>One Driftline rental is about 200 bytes. An object store charges for every request, and each one takes a while to answer, so fetching rentals one at a time would be slow and dear. The usual cure is packing: new rentals gather in a small, quick service of their own, and once there are thousands of them they go to the object store as one block.</p></div>
+  </div>
+  <div class="bay" data-ex="tenant"></div>
+  <div class="words">
+    <div class="bit"><h3>Sharing the hardware</h3>
+      <p>Most cloud services put many customers on the same machines. That is <dfn>multitenancy</dfn>. The provider has one large system to look after instead of a thousand small ones, and one customer’s quiet hour covers another’s busy one, so less hardware stands idle. For you, it means there is nearly always room to grow.</p>
+      <p>In return, the provider has to keep tenants out of each other’s way. One customer’s heavy query must not slow the others down, and one customer’s data must never show up on another’s screen. That takes careful engineering, and it is a fair thing to ask a provider about.</p></div>
+    <aside class="extra"><h3>In an interview</h3><p>If you propose a cloud warehouse, say in one breath why it suits spiky questions: the files stay put, the workers come for a minute, and the bill stops when they leave. Then name the cost: reads go over the network until a local cache is warm.</p></aside>
+  </div>
+</section>
+
+<section class="room" data-room="ops" hidden>
+  <div class="bay" data-ex="pager"></div>
+  <div class="words">
+    <div class="bit"><h3>The job has changed its name</h3>
+      <p>Servers used to belong to system administrators and database administrators, who received finished code from developers. <dfn>DevOps</dfn> put building and running into one team. <dfn>Site reliability engineering</dfn>, SRE, is the version that grew up at Google.</p>
+      <p>The aim never moved: people can use the service, and production stays calm. What changed is the daily work. On your own machines it arrives as chores, one box at a time: tonight’s security updates, the server that makes an odd noise and must hand its work to a neighbour, the new one to set up before the season starts, the disk that will be full by Friday.</p></div>
+    <div class="bit"><h3>Two kinds of operations team</h3>
+      <p>A cloud database has an operations team too; you just never meet it. It looks after one product, day and night, for everybody who rents it, and it gets very good at that. Your own team is free of the machines and busy one floor up: picking services, wiring them together, and sometimes moving out of one.</p>
+      <p>The wiring deserves respect. Each product has its own idea of an account, an event and an error, and there is no common standard for joining them, so every new service adds a little more code for somebody to own.</p></div>
+    <div class="bit wide"><h3>A good DevOps week</h3>
+      <ul>
+        <li><b>Small releases, often.</b> On Monday someone ships a two-line change, the ninth release this month. If it breaks something, there is little to search through.</li>
+        <li><b>Machines are disposable.</b> On Tuesday a server misbehaves, so it is thrown away and replaced. Nobody logs in to nurse it.</li>
+        <li><b>Scripts do the repeating.</b> The new server is built by the same script as the last one, so it comes out the same.</li>
+        <li><b>Outages teach.</b> On Thursday the site goes down. Afterwards the team writes down what happened and what will change, without hunting for a culprit.</li>
+        <li><b>Knowledge outlives people.</b> When the script’s author leaves in spring, the script and the notes stay.</li>
+      </ul>
+      <p>Compare that with one treasured server which only one person dares to touch.</p></div>
+    <div class="bit"><h3>The bill is the new disk alarm</h3>
+      <p>You no longer count disks, because storage grows and the meter runs. So capacity planning becomes budgeting, and a slow query becomes an expensive one. Services also have <dfn>quotas</dfn>, such as a ceiling on concurrent functions. Find yours before a busy Saturday does.</p></div>
+    <aside class="extra"><h3>In an interview</h3><p>If you say “we would use a managed database”, expect to be asked what your team still has to do. Good answers: access control, schema and query design, testing that a restore works, alerts, cost, and a plan for leaving.</p></aside>
+  </div>
+</section>
+
+<section class="room" data-room="super" hidden>
+  <div class="bay" data-ex="checkpoint"></div>
+  <div class="words">
+    <div class="bit"><h3>Another way to be big</h3>
+      <p><dfn>High-performance computing</dfn>, or supercomputing, also joins thousands of machines, but for one huge calculation: tomorrow’s weather, how a galaxy forms, how air flows over a wing. If a node dies, stop everything, mend it, and carry on from the last saved state. Nobody is waiting at a checkout, so that is fine.</p>
+      <p>An online service lives by the opposite rule. One dead machine must not stop the rest, because there is no good moment to stop.</p></div>
+    <div class="bit"><h3>Who are your neighbours?</h3>
+      <p>On a supercomputer everyone in the hall is a known colleague, so nodes may read each other’s memory directly over the network, a trick called <dfn>RDMA</dfn>. It is very fast and rather trusting. In a cloud the machine next to yours may belong to a rival. So the provider puts walls between you: virtual machines, encryption, logins. And everything talks over ordinary Ethernet and IP.</p></div>
+  </div>
+  <div class="bay" data-ex="wiring"></div>
+  <div class="words">
+    <div class="bit"><h3>Even the cables differ</h3>
+      <p>In a simulation each node mostly talks to the nodes beside it. So supercomputers are often wired as a grid, or as a grid whose edges join up (a <dfn>torus</dfn>). The cables are short and there is nothing extra to buy.</p>
+      <p>In a cloud nobody can predict who will talk to whom. So the machines hang from layers of switches, a <dfn>Clos network</dfn>, with enough cable that one half of the building can talk to the other at full speed. The traffic that fits across that middle line is called <dfn>bisection bandwidth</dfn>.</p>
+      <p>A cloud also spreads over continents, while a supercomputer stays in one hall.</p></div>
+    <div class="bit"><h3>Why know this</h3>
+      <p>Large analytical jobs borrow from both worlds. They can often stop and restart, and they care about moving data between nodes quickly. If you end up working on them, supercomputing has decades of answers to steal.</p></div>
+  </div>
+</section>
+
+<section class="room" data-room="people" hidden>
+  <div class="bay" data-ex="erase"></div>
+  <div class="words">
+    <div class="bit"><h3>The law reaches your schema</h3>
+      <p>Europe’s <dfn>GDPR</dfn> has applied since 2018 and gives people rights over data about them. California has the CCPA, many other places have their own, and the EU AI Act adds rules for systems that learn from data. One of those rights is erasure: a person can ask you to delete them.</p></div>
+    <div class="bit"><h3>Where erasure hurts</h3>
+      <p>The plates above hold three hard cases. An event log is <dfn>append-only</dfn>: lines are added and never changed. That makes it trustworthy, and it also stops you from quietly taking one person out. Copies fill up again from whatever still has her. And a model has no row to delete, although her rentals helped to shape it.</p>
+      <p>For the first two there are workable habits, as you saw. The third is still being argued over by engineers and lawyers alike.</p></div>
+    <div class="bit"><h3>No stamp of approval</h3>
+      <p>A vendor may print “GDPR compliant” on the box, but there is no official list of approved databases behind it. The law describes what must be true for the person in the row, such as a stated purpose and a way out. It leaves the technology to you, partly so that it does not age along with it. So expect to explain your design, and to argue parts of it with a lawyer in the room.</p></div>
+  </div>
+  <div class="bay" data-ex="minimise"></div>
+  <div class="words">
+    <div class="bit"><h3>Who else might read it?</h3>
+      <p>Before you add a column, picture three strangers reading it. The first is a <b>thief</b>. Now there is a leak to announce, claims to settle and a good name to rebuild. The second is a <b>regulator</b>, who asks why you have it and can fine you if there is no good answer. The third is an <b>official with a court order</b>, and you will have to hand it over.</p>
+      <p>That third visit can ruin a life. In some places people are prosecuted for whom they love, for what they believe or for a medical choice. A trail of GPS points can lead to a place of worship, a protest or a shelter, and even a few years of IP addresses show roughly where someone was. Next to that, the storage bill is small change.</p></div>
+    <div class="bit"><h3>The principle has a name</h3>
+      <p><dfn>Data minimisation</dfn>, in German <i>Datensparsamkeit</i>, says: collect for a stated reason, use it only for that, and delete it when the reason has passed. It is the opposite of keeping everything in case it turns out useful, and it is what GDPR asks for.</p>
+      <p>In practice it is one more column in your design document. For every field about a person: why do we have it, who may read it, and on what date does it go?</p></div>
+    <div class="bit"><h3>Beyond the letter of the law</h3>
+      <p>Software now helps decide who can rent a flat, whose benefits get checked and who is stopped at a border. Feeds shape what people believe before they vote. You do not need a law degree, but if you build these systems, part of the responsibility is yours.</p></div>
+    <div class="bit"><h3>Your customers will check</h3>
+      <p>Handle card payments and you must meet the card companies’ <dfn>PCI</dfn> security standard. Firms that process payments for others are regularly assessed by outsiders; a small shop may only fill in a questionnaire about itself. Sell software to businesses and many will ask for a <dfn>SOC 2</dfn> Type 2 report, in which an outside auditor checks that your security controls worked over a period of months, not just on the day of the visit.</p></div>
+    <aside class="extra"><h3>How big are the fines?</h3><p>For the most serious GDPR breaches, up to €20 million or 4% of worldwide yearly turnover, whichever is higher.</p></aside>
+  </div>
+</section>
+
+<section class="room" data-room="commission" hidden>
+  <div class="bay" data-ex="commission"></div>
+  <div class="words">
+    <div class="bit"><h3>What you just did</h3>
+      <p>You gave different answers to the same questions, and each was right for someone. That is what people mean by “it depends”. The useful part is the next sentence, where you say what it depends on.</p></div>
+    <aside class="extra"><h3>Say it out loud in an interview</h3><p>“I would start with this, because of that need. It costs us this other thing. I would change my mind if this number moved.” One need, one cost, one trigger. Try it on each beam above.</p></aside>
+  </div>
+</section>
+
+<section class="cheat" id="view-cheat" hidden aria-labelledby="cheat-title">
+  <h2 id="cheat-title">Cheat sheet</h2>
+  <p class="lede">The whole workshop in two minutes. Read what pulls each beam, then the lists.</p>
+  <div class="cheat-beams" id="cheat-beams"></div>
+  <div class="cheat-lists" id="cheat-lists"></div>
+  <p class="cheat-next"><a class="btn main" href="../02-nonfunctional-requirements/index.html">Next chapter: Defining Nonfunctional Requirements</a></p>
+</section>
+
+</main>
+
+<footer class="floor">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <p>Driftline and the other companies are invented, and so are their prices and speeds. The proportions are realistic; the exact figures are not quotes. Yellow tags mark workshop extras that go beyond the chapter.</p>
+  <p><a href="../../index.html">All chapters</a> <a href="#home">Workshop map</a> <a href="#cheat">Cheat sheet</a> <a href="../02-nonfunctional-requirements/index.html">Next chapter: Defining Nonfunctional Requirements</a> <button type="button" class="linkish" id="wipe">Erase my progress</button></p>
+</footer>
+<dialog class="menu" id="menu" aria-labelledby="menu-title"></dialog>
+<script src="js/mobile.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/rooms.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/ex-data.js"></script>
+<script src="js/ex-spread.js"></script>
+<script src="js/ex-own.js"></script>
+<script src="js/ex-people.js"></script>
+<script src="js/commission.js"></script>
+<script src="js/core.js"></script>
+</body>
+</html>

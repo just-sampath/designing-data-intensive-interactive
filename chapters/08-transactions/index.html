@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Interleaf Mysteries: database transactions as sixteen short whodunits</title>
+<meta name="description" content="Learn database transactions by reproducing the crime. Reorder two transactions step by step, watch dirty reads, lost updates and write skew happen, then pick the isolation level that stops them.">
+<meta name="theme-color" content="#f6b718">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f6b718'/%3E%3Crect x='6' y='3' width='20' height='27' fill='%23e2382b'/%3E%3Cpath d='M8 15q4-1 5-1 0-7 3-6 3 1 3-0 3 0 3 6 2 1 4 1-5 2-9 2t-9-2zM9 30q0-9 7-9t7 9z' fill='%2320133b'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&amp;family=Besley:ital,wght@0,400..900;1,400..900&amp;family=Bowlby+One&amp;family=Courier+Prime:wght@400;700&amp;family=Knewave&amp;family=Shrikhand&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/shelf.css">
+<link rel="stylesheet" href="css/reader.css">
+<link rel="stylesheet" href="css/labs.css">
+<noscript><style>[hidden]{display:block!important}</style></noscript>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+  <h1><a href="#shelf">Interleaf Mysteries</a></h1>
+  <div class="spines" aria-hidden="true"></div>
+  <p class="count" id="count"></p>
+  <nav aria-label="Site">
+    <a class="home" href="../../index.html">All chapters</a>
+    <a href="#shelf" data-nav="shelf">Shelf</a>
+    <a href="#card" data-nav="card">Pocket card</a>
+    <button type="button" id="open-settings">Pace</button>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+
+<section id="shelf" class="view">
+  <div class="marquee">
+    <p class="masthead" aria-hidden="true"><span>Interleaf</span><span>Mysteries</span></p>
+    <div class="pitch">
+      <p class="big">Sixteen short whodunits about database transactions.</p>
+      <p>Two programs touch the same rows at the same moment, and something goes missing. Shuffle their steps, reproduce the crime, then choose the isolation level that stops it.</p>
+      <div id="start"></div>
+    </div>
+  </div>
+  <div id="cold-shelf"></div>
+  <ol class="shelf" id="covers" aria-label="The series"></ol>
+  <p class="legend">Start anywhere, nothing is locked. Sections marked <b>Bonus pages</b> go beyond the chapter this series accompanies.</p>
+</section>
+
+<article class="vol" id="vol-1" data-vol="1" hidden>
+  <section class="prose">
+    <p class="lede">An auction house sells a painting. The backend has four rows to write: mark the lot sold, record the payment, book the courier, credit the seller. Halfway through, somebody trips over the power cable.</p>
+    <p>Choose where it breaks. Do it once with four separate writes, then again with a transaction around them.</p>
+  </section>
+  <div class="lab" data-lab="crash"></div>
+  <section class="prose">
+    <h3>A transaction is one unit: all of it or none of it</h3>
+    <p>You have probably used one without thinking about it. Most ORMs wrap a <code>save()</code> in a transaction, and <code>@Transactional</code> or <code>transaction.atomic()</code> does the same for a whole function. A <dfn>transaction</dfn> is a group of reads and writes that the database treats as a single step. You open it, run your statements and finish with <code>COMMIT</code>. If anything fails before the commit, everything the group has written is undone. Giving up like this is called an <dfn>abort</dfn> or a <dfn>rollback</dfn>.</p>
+    <pre class="typed"><code>BEGIN;
+UPDATE lots SET sold = true WHERE id = 31;
+INSERT INTO payments (lot, amount) VALUES (31, 800);
+INSERT INTO deliveries (lot) VALUES (31);
+UPDATE sellers SET owed = owed + 800 WHERE id = 5;
+-- up to here, nothing counts
+COMMIT;</code></pre>
+    <aside class="note"><h4>Same word, other meaning</h4><p>In threading, an atomic operation is one that no other thread can catch half done. The A in ACID says nothing about other users. It is about faults. Who can see unfinished work is a separate question, called isolation, the I.</p></aside>
+    <p>The all-or-nothing behaviour is called <dfn>atomicity</dfn>. The word makes people think of tiny or simultaneous things, so some authors prefer <b>abortability</b>. What you are buying is an undo button for a job that got stuck.</p>
+    <h3>What you gain is a safe second attempt</h3>
+    <p>Think about the code you would need without it. An error comes back from the database, and you have four writes that may or may not have landed. You would have to look up each one, work out how far the job got, and repair the rest, in every place where a process can die. If you skip that and simply run everything again, some of the writes happen twice.</p>
+    <p>With a transaction the question goes away. An abort means <b>nothing changed</b>, so your error handling shrinks to "try again" or "tell the user". That is the whole reason transactions exist: they are a tool to make applications easier to write, by moving a long list of failures from your code into the database.</p>
+    <p>There is one gap, and you may have found it in the simulation. If the commit goes through but the reply gets lost, a retry does the work a second time. Atomicity protects against halves, not against repeats. <a href="#vol-3">No. 3</a> and <a href="#vol-15">No. 15</a> come back to that.</p>
+    <h3>What can go wrong, and who deals with it</h3>
+    <table class="ledger">
+      <thead><tr><th scope="col">Trouble</th><th scope="col">For example</th><th scope="col">Whose job</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">The work stops halfway</th><td data-h="For example">Your process dies between two statements. The database machine loses power. The network drops, the disk fills up, or a rule rejects the third row after two went in.</td><td data-h="Whose job">Atomicity</td></tr>
+        <tr><th scope="row">The work was finished, then something died</th><td data-h="For example">The customer has been told "paid", and a second later the server is gone.</td><td data-h="Whose job">Durability</td></tr>
+        <tr><th scope="row">Somebody else is in there too</th><td data-h="For example">Two requests change the same row, or one reads while the other is halfway.</td><td data-h="Whose job">Isolation</td></tr>
+      </tbody>
+    </table>
+    <p>The first two are about faults. The third happens on a perfectly healthy system, simply because it has more than one user. It is much the hardest of the three, and it fills most of this shelf.</p>
+  </section>
+  <section class="prose" data-extra="when you can live without transactions">
+    <h3>You do not always need one</h3>
+    <p>Transactions are a design choice with a price: coordination between machines, waiting for locks, sometimes less availability. A service that only ever reads or writes one record per request may never miss them, and some guarantees can be built in other ways. Once several rows have to agree with each other, going without means writing the clean-up code yourself.</p>
+    <p>The stakes can be high. In the British Post Office scandal, hundreds of branch managers were convicted over shortfalls in their accounts that the Horizon software had produced. Engineers who studied the case point to accounting entries that were not grouped into proper transactions as a likely part of the cause.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-2" data-vol="2" hidden>
+  <section class="prose">
+    <p class="lede">The label on the box says ACID. Four letters, chosen in 1983 by two researchers, Theo Härder and Andreas Reuter, to pin down what a reliable database does. After forty years of marketing you have to open the box to see what is inside.</p>
+    <dl class="letters">
+      <div><dt>A</dt><dd><b>Atomicity.</b> If it fails partway, everything it did is undone.</dd></div>
+      <div><dt>C</dt><dd><b>Consistency.</b> Your own rules about the data hold before and after.</dd></div>
+      <div><dt>I</dt><dd><b>Isolation.</b> Transactions running at the same time do not trip over each other.</dd></div>
+      <div><dt>D</dt><dd><b>Durability.</b> Once committed, the data is not forgotten.</dd></div>
+    </dl>
+    <p>Three of these are things the database does for you. One is mostly your problem. Find out which.</p>
+  </section>
+  <div class="lab" data-lab="rules"></div>
+  <section class="prose">
+    <h3>C is mostly up to you</h3>
+    <aside class="note"><h4>One word, five jobs</h4><p>"Consistency" is also used for replicas catching up with each other, for a snapshot of the data at one instant, for a way of spreading keys over servers (consistent hashing) and, in the CAP theorem, for behaving like a single copy (linearizability). When someone says it, ask which one they mean.</p></aside>
+    <p>A rule about your data that must always hold is an <dfn>invariant</dfn>. "Debits equal credits" is one. "Every case belongs to a detective who exists" is another. The C asks each transaction to take the data from one state that obeys the rules to another that does. On the way it may break one, for example when the money has left one account and has not reached the other, as long as it is mended by commit.</p>
+    <p><b>The database only enforces what you declare.</b> It can check unique keys, foreign keys and <code>CHECK</code> conditions on a row, and some engines let you go further with triggers or materialized views (stored query results that the database keeps up to date). A rule that spans many rows, like the agency's total budget, usually has no declaration. Then it is your code that has to get it right, and if it writes nonsense, the database will store the nonsense faithfully.</p>
+    <h3>I comes in grades</h3>
+    <p>In the textbooks isolation means <dfn>serializable</dfn>: transactions may overlap in time, but what comes out must be possible to reach by running them one after another. That costs performance, so many databases ship with something weaker switched on, and a few do not offer the real thing at all. Oracle has a level named "serializable" that is really a weaker one called snapshot isolation. <a href="#vol-4">Nos. 4</a> to 13 are about those grades.</p>
+    <p>This is why "ACID compliant" tells you so little. Two products can both print it on the box and behave quite differently when two of your users press a button at the same time.</p>
+    <h3>D is about how many disasters you planned for</h3>
+    <p>You have just told a customer "paid". Then something happens. Choose your protections and see which disasters that payment survives.</p>
+  </section>
+  <div class="lab" data-lab="durable"></div>
+  <section class="prose">
+    <h3>Nothing is perfectly durable</h3>
+    <p><b>On one machine, durable means on disk.</b> An ordinary file write first lands in the operating system's memory and reaches the disk some time later. A database therefore calls <code>fsync</code>, which means "do not return until this is really on the disk". It also keeps a <dfn>write-ahead log</dfn>, a file in which every change is recorded before the actual data files are touched. After a crash the database reads that log and finishes or undoes whatever was half done. Checksums let it notice log entries that were only partly written.</p>
+    <p><b>On several machines, durable can also mean that enough copies exist.</b> Either way the database has to wait for the disk or the copies <em>before</em> it tells you the commit worked. That wait is a large part of what a commit costs.</p>
+    <p><b>Safe is not the same as reachable.</b> A payment on the disk of a dead server is not lost, but nobody can read it until somebody repairs the machine or moves the disk. A second machine with a copy carries on at once. That is the best argument for replicas. They have their own weak side, though, and so do disks. The trouble comes in three kinds:</p>
+    <dl class="defs">
+      <div><dt>Things fail together</dt><dd>Copies help only if they do not share a cause. One power feed, or one request that crashes every node that reads it, takes them all down, and whatever was only in memory goes too. This is a <dfn>correlated fault</dfn>. Copying without waiting has a similar hole: when the leader (the machine that takes the writes) dies, its newest commits may not exist anywhere else.</dd></div>
+      <div><dt>The storage does not keep its word</dt><dd>A commit is only as good as the layers under it. The drive may say "saved" and lose the data when the power goes. A whole batch of drives can die in the same hour: one model stopped for good after 32,768 hours, when a counter ran over. The database may misread the answer. Until 2018 PostgreSQL would retry a failed <code>fsync</code>, and on Linux the retry could succeed although the data was gone.</dd></div>
+      <div><dt>Time does the damage</dt><dd>In one large study, between 30 and 80 percent of SSDs grew at least one bad block within four years. Spinning disks grow fewer but die outright more often. A worn SSD left unplugged can forget within weeks or months. Much of this goes unnoticed until the bad data has reached the replicas and the recent backups, which is why you keep some old ones.</dd></div>
+    </dl>
+    <p>No single measure covers all three, so stack them: sync to disk, copy to another machine, keep old backups. Each lowers the risk. Even together they do not bring it to zero.</p>
+  </section>
+  <section class="prose" data-extra="how transactions fell out of fashion and came back">
+    <h3>Out of fashion and back again</h3>
+    <p>Most relational databases still handle transactions in the style of IBM's System R from 1975. In the late 2000s a wave of NoSQL systems offered new data models with replication and sharding (splitting the data over several machines) built in. Many of them dropped transactions, or kept the word and shrank its meaning. The belief spread that large systems simply cannot have them.</p>
+    <p>Google was among the first to change its mind. Its engineers kept writing their own clean-up code around stores that had no transactions, so it built Spanner, which spreads one database over many data centres and still gives you <code>COMMIT</code>. Others followed, CockroachDB and TiDB among them, and the group got the name <dfn>NewSQL</dfn>. The trick is consensus, a way for machines to agree even when some fail. Each commit now waits for a few network trips, so ask whether you need it before you pay for it.</p>
+    <p>The same years gave us <dfn>BASE</dfn>, a chemistry joke that spells out as "basically available, soft state, eventual consistency". If a product page offers it, ask what happens to two writes at the same moment. The word itself promises nothing you could test.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-3" data-vol="3" hidden>
+  <section class="prose">
+    <p class="lede">The error log says: transaction aborted. The obvious move is to run it again. Sometimes that is exactly right. Sometimes it charges the customer twice, and sometimes it takes the whole site down.</p>
+    <p>Sort these seven incidents. Tap a card and choose a tray, or drag it there.</p>
+  </section>
+  <div class="lab" data-lab="trays"></div>
+  <section class="prose">
+    <h3>Retry, but know why it failed</h3>
+    <p>An abort is the database keeping its word: it could not finish your work properly, so it took all of it away. The work still needs doing, and that is up to your code. Before you run it again, ask five questions, in this order:</p>
+    <ol class="rules">
+      <li><b>Would the same thing happen again?</b> If a constraint refused the row, yes: stop and tell the user. A <dfn>deadlock</dfn> (two transactions each waiting for the other), an isolation conflict, a network hiccup or a <dfn>failover</dfn> (a standby machine taking over from a dead one) passes by itself, so go on.</li>
+      <li><b>Could it be done already?</b> Only if the connection died after you sent <code>COMMIT</code>. The work may be in and just the reply lost. Send a unique request ID with the work and let a unique constraint refuse the second copy.</li>
+      <li><b>Is the server gasping for air?</b> Then more requests are the last thing it needs. Wait longer before each attempt (<dfn>exponential backoff</dfn>), stop after a few, and treat "too busy" differently from other errors.</li>
+      <li><b>What did the attempt do elsewhere?</b> A rollback reaches as far as the database and no further. An email that went out stays out, and the next attempt sends another. Send it after the commit, or make both systems commit together (<a href="#vol-14">No. 14</a>).</li>
+      <li><b>Where is the work kept in the meantime?</b> If it lives only in the memory of the process doing the retrying, it dies with that process. Write important work down before you start on it.</li>
+    </ol>
+    <aside class="note"><h4>Check your framework</h4><p>Rails' ActiveRecord and Django do not retry aborted transactions for you. The error climbs the stack, the user sees a failure and what they typed is lost. The safe retry you paid for goes unused unless you add it.</p></aside>
+    <pre class="typed"><code>for attempt in 1..5:
+  try:
+    # work includes the reads
+    return in_transaction(work)
+  except Deadlock, Conflict:
+    # wait longer each time
+    sleep(random(0, 2 ** attempt))
+raise GiveUp</code></pre>
+    <p>Rerun the <b>whole</b> transaction, starting with the reads. The values you read the first time may be the reason it failed.</p>
+    <p>The overload rule deserves a demonstration. Here is a server that handles 100 requests a second, a normal load of 80, and a five second rush.</p>
+  </section>
+  <div class="lab" data-lab="storm"></div>
+  <section class="prose">
+    <h3>One row is always written whole</h3>
+    <p>When a customer moves house, you change the street, the city and the postcode. As long as they sit in <b>one row</b>, nobody will ever find the new street with the old postcode. A crash in the middle of the write does not cause it, because the database has a log from which it finishes or undoes the change. A reader who arrives at that instant does not see it either, because a brief lock keeps readers off a row that is half changed. Nearly every storage engine promises this for a single record on one machine, with no <code>BEGIN</code> in sight.</p>
+    <p>Many also offer a safe increment, or a <dfn>conditional write</dfn> that only happens if the value is still what you last saw. Both are handy, and <a href="#vol-8">No. 8</a> uses both. They still cover one record at a time. Cassandra and ScyllaDB call theirs "lightweight transactions", and Aerospike has a strong consistency mode, but neither gives you a promise about a group of records. ("Atomic increment" is a trap for the same reason. The word comes from threading, where it means that nobody can get in between. In ACID, that is the I and not the A.)</p>
+    <h3>One small change is often many writes</h3>
+    <p>Some applications get by with single records. Many more only think they do. Say a singer on a music site changes her name. You would call that one change. Now count what has to be written:</p>
+    <ul class="ticks">
+      <li><b>Her own row.</b> One object, and safe by itself.</li>
+      <li><b>Every copy of the name.</b> Document stores rarely join well, so each album document carries the artist's name inside it. One document is a single object. Her ten albums are ten.</li>
+      <li><b>The index entries.</b> Searching by name uses an index, and to the database that is a separate object from the row. The old entry goes and a new one comes. Caught in between, a search can find her under both names or under neither.</li>
+      <li><b>Whatever points at her.</b> If other rows use the name as a foreign key, or a graph has edges to it, all of them have to follow. Miss one and it leads nowhere.</li>
+    </ul>
+    <p>Without a transaction, every gap between two of those writes is a place to get stuck, or to be seen half done. As soon as several objects have to agree, you want one around the lot.</p>
+    <p>To group statements, the database must know which belong together. SQL databases use your connection: everything between <code>BEGIN</code> and <code>COMMIT</code> on it is one transaction, and if the connection drops, the transaction aborts. So two statements sent over two connections from your pool are never one transaction, a classic bug in web apps. Be careful with "write many keys" calls too. Unless the manual says otherwise, some may be written and others not.</p>
+    <p>Not every system aborts on trouble, either. Stores with leaderless replication, where any replica accepts writes, tend to do what they can and leave the finished parts in place. Cleaning up is then your job.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-4" data-vol="4" hidden>
+  <section class="prose">
+    <p class="lede">A jeweller's repricing job types 490 where it meant 4,900, notices, and rolls back. The mistake lasted a fraction of a second. It was never committed. And yet an emerald has left the shop for $490.</p>
+    <h3>How to read the board</h3>
+    <ul class="ticks">
+      <li><b>A and B are two programs</b> using the database at the same time. Each slip is one statement. The top slip runs first.</li>
+      <li><b>You decide who runs when.</b> Drag a slip by its arrows. Steps of the same program always keep their own order, as they would in your code.</li>
+      <li><b>The isolation level</b> is a setting on the database connection. It decides how much of A's work B may see, and who has to wait.</li>
+      <li><b>A crime</b> is a result you could never get by letting A finish before B starts, or the other way round.</li>
+    </ul>
+  </section>
+  <div class="lab" data-lab="board-wet"></div>
+  <section class="prose">
+    <h3>Dirty read: believing something that never happened</h3>
+    <p>Reading a value that another transaction has written but not committed is a <dfn>dirty read</dfn>. It hurts in two ways.</p>
+    <ul class="ticks">
+      <li><b>You see half of a change.</b> The new order is there, but not yet the total that goes with it. A person is confused by that. A program makes a wrong decision.</li>
+      <li><b>You see a value that is then taken back.</b> The emerald's price never officially existed, and you acted on it. To put that right, the database would have to abort you too, and everyone who read from you, and so on. These are <dfn>cascading aborts</dfn>.</li>
+    </ul>
+    <p><dfn>Read committed</dfn> is the level that forbids this. Others see your changes only once you commit, and then all of them at once.</p>
+    <h3>Why there are levels at all</h3>
+    <aside class="note"><h4>What a race needs</h4><p>Two transactions on different rows cannot hurt each other. Neither can two that only read. Trouble starts when one reads what the other is changing, or both change the same thing.</p></aside>
+    <p>A <dfn>race condition</dfn> is a bug that appears only when two things overlap in an unlucky way. Ideally the database would hide all overlap, so that each transaction could behave as if it were alone. Hiding everything costs performance, so databases offer weaker <dfn>isolation levels</dfn> that stop some races and leave the rest to you. From here to No. 10 you will meet the races one at a time and see which level stops each.</p>
+    <p>They are hard to catch in testing. You need the bad timing, it may come up once in a hundred thousand requests, and in a big codebase you may not even know who else touches the row. That does not make them harmless. They have cost real money, spoiled real customer records, and in one case closed a whole company.</p>
+    <aside class="bonus"><h4>Bonus pages: two true cases</h4><p>In 2014 the Bitcoin exchange Flexcoin shut down. It reported that someone had sent thousands of transfers at the same moment, moving the same balance again and again before it was updated. In 2017 researchers examined twelve popular self-hosted web shop packages for races of this kind and found 22 that an attacker could use, for example to spend a gift card more than once.</p></aside>
+  </section>
+  <section class="prose" data-extra="why ACID databases still leak, and how rare is rare">
+    <h3>"Just use an ACID database" is not enough</h3>
+    <p>After a story like that somebody always recommends an ACID database. Very often there was one. What let the bug through was the isolation level, and that was whatever the installation came with. (Banks, for the record, still send each other a good deal of money as files overnight. What protects them there is less ACID than a trail that can be checked, and people who check it.)</p>
+    <p>And do not count on luck. Someone who finds the gap can fire a hundred requests at the same instant, on purpose.</p>
+    <div class="lab" data-lab="odds"></div>
+  </section>
+</article>
+
+<article class="vol" id="vol-5" data-vol="5" hidden>
+  <section class="prose">
+    <p class="lede">Two clerks book the same theatre for the same night. Each changes two things: the name on the marquee and the scenery on the stage. The audience arrives for "Lucia" and gets the set for "Hazard".</p>
+    <p>Start with no isolation at all and produce that evening. Then move up one level.</p>
+  </section>
+  <div class="lab" data-lab="board-paint"></div>
+  <section class="prose">
+    <h3>Dirty write: overwriting work that is not finished</h3>
+    <p>Writing over a value that another transaction has written but not yet committed is a <dfn>dirty write</dfn>. For a single row you might not care, since the later write would have won anyway. The damage appears when each transaction changes <b>several</b> rows. Each row then goes to whoever wrote it last, and you end up with some rows from one booking and some from the other.</p>
+    <p>Almost every transactional database prevents this, even at the weakest level, <dfn>read uncommitted</dfn>. The usual tool is a <dfn>row lock</dfn>: before changing a row, a transaction must take that row's lock, and it keeps the lock until it commits or aborts. Anyone else who wants to write the row waits. You do not have to ask for this. It happens on every <code>UPDATE</code>.</p>
+    <h3>Read committed makes two promises</h3>
+    <p>When you read, you only see committed data: <b>no dirty reads</b>. When you write, you only overwrite committed data: <b>no dirty writes</b>. That is all. It is the default in PostgreSQL, Oracle, SQL Server and many others, so unless somebody changed it, it is probably what your application runs on today.</p>
+    <aside class="note"><h4>What it does not fix</h4><p>Two requests read the same counter, both add one, both save. The second save happens after the first has committed, so nothing dirty took place. The count is still wrong. That is <a href="#vol-8">No. 8</a>.</p></aside>
+    <h3>How do you hide unfinished writes from readers?</h3>
+    <p>Two ways come to mind. Readers could briefly take the same row lock, which would make them wait for the writer. Or the database could keep the old value next to the new one. Try both with a slow writer.</p>
+  </section>
+  <div class="lab" data-lab="stall"></div>
+  <section class="prose">
+    <h3>Keeping the old value beats making readers wait</h3>
+    <p>With read locks, one slow transaction holds up everyone who merely wants to look, and the slowness spreads to parts of the app that have nothing to do with it. So most databases keep <b>two versions</b> of a row while it is being changed: the committed one for everybody else, and the new one for the writer. At commit, readers switch over.</p>
+    <p>Some systems do use read locks here. Db2 is one. SQL Server is another, as long as its <code>READ_COMMITTED_SNAPSHOT</code> option is off, which is how it arrives.</p>
+    <p>Read uncommitted skips the second copy. That is a little cheaper, and it is about all that speaks for it.</p>
+    <aside class="bonus"><h4>Bonus pages: the same product, two defaults</h4><p>Azure SQL Database has <code>READ_COMMITTED_SNAPSHOT</code> switched on from the start, unlike a SQL Server you install yourself. An application that moves between the two keeps the level's name and gets a different way of waiting.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-6" data-vol="6" hidden>
+  <section class="prose">
+    <p class="lede">The Hotel Meridian hands out no key without a name in the register. At midnight the auditor counts the names: twelve. Then she counts the empty hooks on the key board: thirteen. Somebody upstairs never signed in. She calls the police.</p>
+    <p>The stranger is a Mr. Smith, who checked in quite properly between the two counts. Make the auditor get it wrong at read committed. Then find a level where she cannot be wrong.</p>
+  </section>
+  <div class="lab" data-lab="board-count"></div>
+  <section class="prose">
+    <h3>Read skew: true numbers from different moments</h3>
+    <p>Each number was committed and correct at the time she read it, so read committed kept its promise. The trouble is that the two numbers come from two different moments, and nobody who counted both at one instant could have got them. That is <dfn>read skew</dfn>. It is also known as a <dfn>nonrepeatable read</dfn>, because if she counted the register again, she would get a different answer.</p>
+    <aside class="note"><h4>Skew, again</h4><p>In sharding, "skew" means that some machines get more load than others. Here it is about timing. The two have nothing to do with each other.</p></aside>
+    <p>Does it matter? Ask whether anybody <b>keeps the answer</b>. On a web page a refresh puts it right, and most people never notice. But a backup that took three hours to copy is part old and part new, and on the day you restore it, that muddle <em>is</em> your database. A finance report gets sent to the bank. A nightly check for damaged data, like the auditor's, raises the alarm over damage that was never there. The longer a read takes, the more changes underneath it, so the big, important reads suffer most.</p>
+    <h3>Snapshot isolation: one moment for the whole transaction</h3>
+    <p>Under <dfn>snapshot isolation</dfn> a transaction reads from the database as it was committed at the moment the transaction started. Others can go on changing things. It will not see that, however long it runs. Compare that with read committed, where every new statement looks at whatever is committed by then.</p>
+    <pre class="typed"><code>-- PostgreSQL's name for a snapshot
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT count(*) FROM guests;
+-- the next line sees the same moment
+SELECT count(*) FROM keys WHERE handed_out;
+COMMIT;</code></pre>
+    <p>The best part is what does not happen: <b>readers do not block writers, and writers do not block readers.</b> A backup can run for hours next to normal traffic. Only two transactions that write the same row still have to queue for its lock.</p>
+    <p>Your database very likely has it, but you may have to ask. In PostgreSQL the level is called <code>REPEATABLE READ</code>, and in SQL Server an administrator must switch it on first. In Oracle it is what you get when you ask for <code>SERIALIZABLE</code>, which should make you raise an eyebrow. The names vary wildly, as <a href="#vol-7">No. 7</a> will show.</p>
+    <aside class="bonus"><h4>Bonus pages: see it with your own eyes</h4><p>Open two <code>psql</code> windows on a test database. In the first, begin at repeatable read and count a table. In the second, insert a row. Count again in the first. Then do the same at read committed. Five minutes, and you will never mix the two up again.</p><p>One detail you may trip over: PostgreSQL takes the snapshot at your first query, not at <code>BEGIN</code>.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-7" data-vol="7" hidden>
+  <section class="prose">
+    <p class="lede">Two readers open the same drawer at the same moment. One finds last night's combination, the other this morning's. Both are right. The trick is that the database never threw the old card away.</p>
+    <p>Start some transactions, change the combination, and look at the drawer through different eyes. Then press "Test me".</p>
+  </section>
+  <div class="lab" data-lab="drawer"></div>
+  <section class="prose">
+    <h3>Every change adds a version, nothing is overwritten</h3>
+    <p>In <a href="#vol-5">No. 5</a> the database kept two versions of a row, one committed and one in progress. For snapshots it needs more, because a report that started an hour ago and a request that started just now must each see their own past. Keeping several committed versions side by side is called <dfn>multiversion concurrency control</dfn>, or MVCC.</p>
+    <p>Each transaction gets an ever-increasing number, its <dfn>transaction ID</dfn>. An update does not overwrite the row. It adds a new version stamped "inserted by 23" and stamps the old one "deleted by 23". A delete only adds the stamp. All the versions sit together in the table's storage, chained to one another.</p>
+    <h3>One question decides what you see</h3>
+    <p>A reader goes along the chain and asks about every version: <b>had its writer already committed when I started?</b> If so, the version counts. If not, it is invisible, and it stays invisible for as long as this reader runs. "Not yet" comes in three forms, and the database can tell them apart cheaply:</p>
+    <table class="ledger">
+      <thead><tr><th scope="col">When I started, the writer</th><th scope="col">How the database knows</th><th scope="col">What happens later</th></tr></thead>
+      <tbody>
+        <tr><th scope="row" data-h="When I started, the writer">was still busy</th><td data-h="How the database knows">Every transaction is handed a list at the start: who else is running right now.</td><td data-h="What happens later">It may commit a second from now. For me it stays hidden.</td></tr>
+        <tr><th scope="row" data-h="When I started, the writer">had not begun</th><td data-h="How the database knows">Its ID is higher than mine.</td><td data-h="What happens later">Same thing. Hidden, committed or not.</td></tr>
+        <tr><th scope="row" data-h="When I started, the writer">gave up, or gives up later</th><td data-h="How the database knows">It keeps a note of how each transaction ended.</td><td data-h="What happens later">Hidden from everybody. So an abort is cheap: nobody has to rush off and erase what was written.</td></tr>
+      </tbody>
+    </table>
+    <p>The "deleted by" stamp gets the same question. If the deleter had not committed when I started, then for me the deletion has not happened, and I still see the version. (Your own changes are the exception. You always see those.)</p>
+    <h3>Old versions pile up until nobody needs them</h3>
+    <p>When no running transaction could still ask for a version, a background job removes it. PostgreSQL calls this job vacuum. The catch is that <b>one transaction left open for days holds on to every version since it began</b>. The table swells and queries slow down, all because of a forgotten session.</p>
+    <p>Vacuum has a second chore. PostgreSQL's transaction IDs are 32 bits wide and run out after about four billion, so old rows have to be marked as "safely in the past" before the counter starts again.</p>
+  </section>
+  <section class="prose" data-extra="how indexes cope with many versions">
+    <h3>What about indexes?</h3>
+    <p>The common design keeps an index entry that points at the newest or the oldest version of a row, and the reader follows the chain from there until it finds one it may see. When old versions are removed, their index entries go too. This has a cost you can feel. Change one column in a table with eight indexes and all eight may need a new entry, although nothing they index has changed. PostgreSQL has a shortcut for that case, if there is still room on the same page for the new version. That is why people leave some space free on the pages of a busy table.</p>
+    <p>CouchDB, Datomic and LMDB do something else. They never modify a page of the tree (a page is a fixed-size block of the index on disk). Change a leaf below.</p>
+    <div class="lab" data-lab="tree"></div>
+    <p>This is a <dfn>copy-on-write</dfn> tree. Every write makes new pages from the leaf up to a new root, and shares all the pages it did not touch. Each root <em>is</em> a snapshot, so there are no transaction IDs to compare. It still needs a background clean-up, for pages that no root in use can reach.</p>
+  </section>
+  <section class="prose">
+    <h3>The names are a mess</h3>
+    <p>Snapshot isolation goes by different names, and one name covers different things. Look at a database and the level it advertises, and guess what you really get.</p>
+  </section>
+  <div class="lab" data-lab="alias"></div>
+  <section class="prose">
+    <h3>"Repeatable read" can mean three different things</h3>
+    <table class="ledger">
+      <thead><tr><th scope="col">If you ask for repeatable read in</th><th scope="col">You get</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">PostgreSQL</th><td data-h="You get">Snapshot isolation, and lost updates are caught</td></tr>
+        <tr><th scope="row">MySQL (InnoDB)</th><td data-h="You get">Snapshot reads, but lost updates get through</td></tr>
+        <tr><th scope="row">IBM Db2</th><td data-h="You get">Full serializability, with locks</td></tr>
+      </tbody>
+    </table>
+    <p>The SQL standard is partly to blame. Its levels follow System R from 1975, long before snapshot isolation was thought of, and the wording is loose enough to be read in several ways. PostgreSQL calls its snapshots "repeatable read" because they meet the letter of the standard. Researchers have since written precise definitions, but most products do not match them. When you see the words "repeatable read", look up what your own database means by it.</p>
+    <aside class="bonus"><h4>Bonus pages: do not trust, test</h4><p>The open source project Hermitage is a set of small two-session scripts, much like the boards on this shelf, that show which races each database really stops. The Jepsen reports do the same for clusters under failure. Both are a good read before you choose a database.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-8" data-vol="8" hidden>
+  <section class="prose">
+    <p class="lede">Two detectives work the same case. Each opens the file, adds one clue to the list and saves. Both get a green tick. In the morning one of the clues is not there, and nobody deleted it.</p>
+    <p>Make it happen, then look for a level that notices.</p>
+  </section>
+  <div class="lab" data-lab="board-clue"></div>
+  <section class="prose">
+    <h3>Lost update: the second save never saw the first</h3>
+    <p>Read a value, change it in your code, write it back. That is a <dfn>read-modify-write cycle</dfn>, and it is probably the most common piece of code in any backend. If two of them overlap, the second write is based on an old copy and wipes out the first. The result is a <dfn>lost update</dfn>.</p>
+    <p><b>The more you write back, the more you can wipe out.</b> Save one number, such as the seats left on a train, and one booking goes missing. Save a whole JSON column to change a single entry, and you also put every other entry back to what it was when you read it. Save an entire form, or call an ORM's <code>save()</code> that writes every column, and you can undo a colleague's edit to a field you never looked at.</p>
+    <p>Look at the count of bad orders on the board. At read committed every overlap ends in a loss, because the second save happens after the first has committed and so breaks no rule. (Read uncommitted loses somewhat fewer, since the second detective sometimes sees the unfinished save. Fewer is not none.)</p>
+    <p>Now go through the remedies.</p>
+  </section>
+  <div class="lab" data-lab="board-fix"></div>
+  <section class="prose">
+    <h3>Four ways out, sorted by what you can still forget</h3>
+    <table class="ledger">
+      <thead><tr><th scope="col">Remedy</th><th scope="col">Left for you to remember</th><th scope="col">Good fit</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Automatic detection</th><td data-h="Left for you to remember">A retry loop, once, around everything.</td><td data-h="Good fit">Your database offers it at its snapshot level.</td></tr>
+        <tr><th scope="row">Atomic update</th><td data-h="Left for you to remember">To write it that way every time, whatever your ORM prefers.</td><td data-h="Good fit">The change fits in the query. Usually the best choice then.</td></tr>
+        <tr><th scope="row">Version check</th><td data-h="Left for you to remember">To look at the number of rows updated, and act on zero.</td><td data-h="Good fit">Reading and saving happen in separate requests, or there are no transactions at all.</td></tr>
+        <tr><th scope="row">Explicit lock</th><td data-h="Left for you to remember">To take it in every place that reads in order to write, always in the same order.</td><td data-h="Good fit">Your code has to think between reading and writing.</td></tr>
+      </tbody>
+    </table>
+    <p><b>Automatic detection asks the least of you.</b> You write ordinary code, and the database aborts whoever would have overwritten an unseen change. PostgreSQL does it at repeatable read, SQL Server at snapshot, and Oracle at the level it calls serializable. A colleague who has never heard of lost updates is protected too. MySQL's repeatable read does not do it, and some researchers therefore refuse to call that snapshot isolation.</p>
+    <p><b>An atomic update leaves no gap.</b> With <code>SET n = n + 1</code> there is no moment between reading and writing for anyone to slip into. The database works on the current value while it holds the row, or, in some systems, runs all such operations on one thread. It is not only for numbers: MongoDB can add to a list inside a document this way, and Redis to a set or a sorted set. Free text does not fit, which is why shared editors need cleverer algorithms.</p>
+    <p><b>A version check notices afterwards.</b> Give the row a version number and save only if it is still the one you read. This is a <dfn>conditional write</dfn>, also called <dfn>compare-and-set</dfn>, and the habit of working like this is known as <dfn>optimistic locking</dfn>, although nothing is locked.</p>
+    <pre class="typed"><code>UPDATE files SET clues = :new_list, version = 8
+WHERE id = 3 AND version = 7;
+-- 0 rows updated? read again, start over</code></pre>
+    <aside class="note"><h4>A trap in the version check</h4><p>Under snapshots, would <code>version = 7</code> be checked against your old snapshot and always pass? Many engines make an exception and test the <code>WHERE</code> of an update against the newest committed row. Check yours before relying on it.</p></aside>
+    <p><b>An explicit lock can do anything, and is the easiest to forget.</b> Add <code>FOR UPDATE</code> to the read, and the row is yours until you commit. That leaves room for real logic, for example comparing an order with the customer's credit limit before storing it. But one endpoint that reads without the lock brings the bug back for everybody, and code that locks several rows in different orders can deadlock: each side waits for the other until the database aborts one.</p>
+    <pre class="typed"><code>BEGIN;
+-- anyone else who asks for this lock waits here
+SELECT clues FROM files WHERE id = 3
+  FOR UPDATE;
+-- your code works out the new list
+UPDATE files SET clues = :new_list WHERE id = 3;
+COMMIT;</code></pre>
+    <aside class="bonus"><h4>Bonus pages: spot it in your ORM</h4><p><code>item.stock -= 1; item.save()</code> is a read-modify-write cycle in disguise. In Django use <code>F("stock") - 1</code> or <code>select_for_update()</code>. In Rails use a <code>lock_version</code> column or <code>with_lock</code>.</p><p>MariaDB has a setting, <code>innodb_snapshot_isolation</code>, that turns this kind of loss into an error. It is on by default from version 11.6.2.</p></aside>
+  </section>
+  <section class="prose" data-extra="lost updates when several replicas accept writes">
+    <h3>With several writable copies, locks do not help</h3>
+    <p>Locks and conditional writes assume one up-to-date copy of the row. With several leaders, or none, two copies can accept different writes at once and exchange them later. There is nothing to lock. Decide how they should merge.</p>
+    <div class="lab" data-lab="merge"></div>
+    <p>Ask what happens if the two writes arrive the other way round. "Add 5 points" and "add 3 points" give 8 either way. Such changes are <dfn>commutative</dfn>, and you can merge them and lose nothing (chapter 6 has data types built on this, called CRDTs). "Set the title to X" and "set it to Y" do not. Keep both as <dfn>siblings</dfn> and let code or a person decide. "Last write wins" is the default in many replicated stores, and it loses updates by design. A conditional write cannot be made commutative: "only if nobody else has" needs one place that knows.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-9" data-vol="9" hidden>
+  <section class="prose">
+    <p class="lede">The barge Marguerite carries ten tons and not a gram more. Two clerks load her, one at each end. Each adds up both holds before loading, sees room for three more tons, and signs. She goes down at the dock with a perfectly tidy cargo sheet.</p>
+    <p>Two holds, two rows. No row is written twice. Sink her at snapshot isolation, then find out what stops it.</p>
+  </section>
+  <div class="lab" data-lab="board-barge"></div>
+  <section class="prose">
+    <h3>Write skew: two sound decisions, one broken rule</h3>
+    <p>Both transactions read the same facts, both made a sensible decision, and each changed a <em>different</em> row. If they had gone one after the other, the second clerk would have been refused. This is <dfn>write skew</dfn>. Nobody overwrote anybody, so it does not count as a dirty write or a lost update, and nothing in the database looks like a conflict. (Seen the other way round, a lost update is the special case of write skew where both happen to write the same row.)</p>
+    <p>Snapshots make it easy to fall into. Each clerk adds up a tidy, consistent picture, and that picture is out of date by the time the clerk acts on it.</p>
+    <h3>A remedy helps only if the two clerks meet</h3>
+    <p>Every protection you have used so far works by bringing two transactions together at one spot, where one of them has to wait or give way. Bow and stern are different spots. So ask of each remedy: <b>where would the clerks run into each other?</b></p>
+    <table class="ledger">
+      <thead><tr><th scope="col">Where they meet</th><th scope="col">Remedies of this kind</th><th scope="col">Is she safe?</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Nowhere</th><td data-h="Remedies of this kind">Atomic updates, version numbers and lost-update detection. Each guards one row at a time, and no row here has two writers. That is why the snapshot levels of PostgreSQL, Oracle, SQL Server and MySQL all stay silent.</td><td data-h="Is she safe?">No</td></tr>
+        <tr><th scope="row">At the rows they both read</th><td data-h="Remedies of this kind"><code>FOR UPDATE</code> on both holds. The second clerk waits, and then sees the new totals or is told to start over. This is the one to use when a serializable level is out of reach.</td><td data-h="Is she safe?">Yes</td></tr>
+        <tr><th scope="row">At a third row that both must change</th><td data-h="Remedies of this kind">Few databases let you declare a rule across several rows. But a trigger, code that the database runs on every change, can keep the boat's total in one row of its own, and a simple <code>CHECK</code> on that row does the rest. In some products a materialized view, a stored query result, can play that part.</td><td data-h="Is she safe?">Yes, if you build it</td></tr>
+        <tr><th scope="row">Inside the database</th><td data-h="Remedies of this kind">A serializable level. It keeps track of who read what, so you do not have to think about it in each query.</td><td data-h="Is she safe?">Yes</td></tr>
+      </tbody>
+    </table>
+    <h3>Where it hides in real systems</h3>
+    <p>Look for "check, then act" where the check covers more than the row you change:</p>
+    <ul class="ticks">
+      <li>Two feature flags must never both be on. One person switches on the first, another the second.</li>
+      <li>A category tree must not contain a loop. One request moves Shoes under Sale while another moves Sale under Shoes.</li>
+      <li>A stock limit is split over two warehouses, and each promises the last crate.</li>
+    </ul>
+    <aside class="note"><h4>Ask this in code review</h4><p>"If I ran this check again just after my write commits, could someone else have made it false?" If yes, and the other person writes a different row, you have found one.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-10" data-vol="10" hidden>
+  <section class="prose">
+    <p class="lede">Radio Vesper wants a mast on Kettle Hill. It searches the licence register for any station whose signal would reach into its own. There is none, so it takes out a licence. Radio Moth ran the same search a moment earlier, for the next hill along. In the valley between them, nobody can hear a word.</p>
+    <p>Both send on the same frequency, so their circles must not touch. Drag a mast to another hill, or pull the edge of its circle, with a finger, a pen or the keyboard. Five defences are tested on every change. See which hold, and where they break.</p>
+  </section>
+  <div class="lab" data-lab="masts"></div>
+  <section class="prose">
+    <h3>You cannot lock a row that is not there</h3>
+    <p>With the barge, <code>FOR UPDATE</code> worked. The two hold rows existed, so the lock had something to hold on to. Here the search comes back <em>empty</em>. Nothing found means nothing locked, and both stations go ahead.</p>
+    <p>A row that turns up behind your back like this is a <dfn>phantom</dfn>: another transaction's write has changed what your <em>search</em> would find. (A row that vanishes counts too.) How bad that is depends on what you do next:</p>
+    <ul class="ticks">
+      <li><b>You only read.</b> A snapshot hides the newcomer. No harm done.</li>
+      <li><b>You write something because of what you found.</b> Your decision is out of date and nobody tells you. This is write skew at its nastiest, because there is not even a row to point at.</li>
+    </ul>
+    <h3>How to spot it in your own code</h3>
+    <pre class="typed"><code>if not Invite.exists(team=7, email=who):
+    Invite.create(team=7, email=who)</code></pre>
+    <p>Nearly every backend has these two lines somewhere, and an ORM's "find or create" is often the same thing in one call. Ask one question about it: <b>does my write change the answer to my own search?</b> Here it does, since the same search would now find the invite. So two of these side by side can miss each other.</p>
+    <p>Turning it round does not help either. If both write first and search afterwards, before they commit, neither can see the other's unfinished row.</p>
+    <aside class="note"><h4>If it is only about uniqueness</h4><p>One invite per address, one buyer per seat: declare a unique constraint. The second insert fails and you tell the user. No search needed.</p></aside>
+    <h3>What does work, best first</h3>
+    <ol class="rules">
+      <li><b>A constraint, if one fits your rule.</b> Uniqueness is the classic case.</li>
+      <li><b>A serializable level.</b> It protects the search itself, rows that do not exist yet included. The next three volumes show how.</li>
+      <li><b>Something artificial to lock.</b> Create rows in advance, one for every square of the map, and lock the squares your signal touches before you search. They hold no information. They exist to be locked. This is called <dfn>materializing conflicts</dfn>.</li>
+    </ol>
+    <p>The last one turns "nothing there" into a row that both sides have to fight over. It works, but it is hard to get right, it blocks neighbours who do not really clash (try the third goal on the map), and it leaves locking machinery lying around in your data model. Treat it as a last resort.</p>
+    <aside class="bonus"><h4>Bonus pages: overlaps as a constraint</h4><p>PostgreSQL can declare "no two of these may overlap" with an exclusion constraint: <code>EXCLUDE USING gist (coverage WITH &amp;&amp;)</code>. It works for circles on a map as well as for spans of time. Since version 18 a primary key or unique constraint on a range can also end in <code>WITHOUT OVERLAPS</code>. Where one of these fits, it is usually the neatest answer.</p><p>And two warnings. In PostgreSQL's repeatable read, waiting for a row lock does not refresh your snapshot, so if you only lock stand-in rows, your search may still miss a row that committed while you waited. Use read committed there, or change a column on the stand-in row so the conflict is noticed. MySQL differs again: its <code>FOR UPDATE</code> also locks gaps in the index, so the second insert is blocked, often as a deadlock you have to retry.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-11" data-vol="11" hidden>
+  <section class="prose">
+    <p class="lede">By now the advice from researchers since the 1970s sounds attractive: stop choosing between weak levels and use a serializable one.</p>
+    <h3>What serializable promises</h3>
+    <p>Transactions may overlap in time, but the result is guaranteed to match <em>some</em> order in which they ran one by one. If each transaction is correct on its own, any mix of them is correct. No race on this shelf survives that.</p>
+    <p>Consider what the weaker levels have asked of you so far. You need to know every race by name, which level stops it, and what your particular database means by the name of that level. Then you have to apply all of it to each query, including the one a colleague adds next year, because <b>a query is only as safe as the others that run beside it</b>. And nothing warns you if you get it wrong. Tools that search code for races exist in research but not yet in everyday use, and a test stays green until it happens to hit the bad timing.</p>
+    <p>A serializable level makes all of that the database's problem.</p>
+    <p>The objection is speed. There are three ways to build it, and each pays somewhere else. The first is almost cheeky: use one thread and run one transaction at a time.</p>
+  </section>
+  <div class="lab" data-lab="single"></div>
+  <section class="prose">
+    <h3>One thread became reasonable when memory got cheap</h3>
+    <p>For thirty years nobody took <dfn>serial execution</dfn> seriously. A single queue sounds far too slow. Then two things changed. Memory became cheap enough to hold all the active data, so a transaction no longer sits waiting for a disk. And people noticed that everyday transactions are tiny, a handful of reads and writes. Long reports only read, so they can run on a snapshot, outside the queue.</p>
+    <p>With no locks to take and no conflicts to look for, one busy thread can even beat a cleverer design. Redis, Datomic and VoltDB (which grew out of the H-Store research project) work this way.</p>
+    <h3>Send the whole job at once</h3>
+    <p>You saw what chatting does to the number. Between two statements the thread waits for your app to answer over the network, and so does everyone else in the queue. An ordinary database hides that wait by working on other transactions in the meantime. A serial one cannot. (For the same reason nobody holds a transaction open while a human fills in a form. On the web, it starts and ends within one request.)</p>
+    <p>So the entire transaction is submitted as a <dfn>stored procedure</dfn>, code that runs inside the database. These have been around for decades, and they have a poor reputation. About half of it is still deserved.</p>
+    <p><b>What has improved is the language.</b> The classic ones, PL/SQL, T-SQL and PL/pgSQL, differ from vendor to vendor, look dated and come with few libraries. Newer systems let you bring a language you have used elsewhere. You may have done it already: a short Lua script sent to Redis is a stored procedure. VoltDB takes Java, and Datomic takes Clojure.</p>
+    <p><b>What has not improved is where the code runs.</b> It lives in the same process as everybody's data. A procedure that eats memory slows down every service on that database, while the same bug in one of twenty app servers would hurt one request in twenty. Code uploaded by customers does not belong there at all. And your daily habits get harder to keep up, since debuggers, unit tests, gradual deploys and dashboards were all made for app servers.</p>
+    <p>Sometimes the database is the right home anyway. Some teams let a tool turn their tables straight into a GraphQL API and write no server at all. Then a rule such as "no refunds after 30 days" has nowhere to live, except in a procedure or in one more service that exists only to say no.</p>
+  </section>
+  <section class="prose" data-extra="replicating by running the procedure again">
+    <h3>Same steps, same result?</h3>
+    <p>VoltDB copies data by running the same procedure on every replica instead of shipping the changed rows. This is <dfn>state machine replication</dfn>. It only works if the procedure is <dfn>deterministic</dfn>: same input, same result, everywhere. Which of these lines would break it?</p>
+    <div class="lab" data-lab="replay"></div>
+    <p>A procedure that needs the time or a random number has to ask the database for it through a special function, which hands every replica the same value.</p>
+  </section>
+  <section class="prose">
+    <h3>To go past one core, split the data</h3>
+    <p>One thread means one core, and that is a hard ceiling for writes. The way past it is <dfn>sharding</dfn>: split the data into parts and give each part its own thread. If every transaction stays inside one shard, the threads never have to talk, and throughput grows with the number of cores.</p>
+    <p>A transaction that touches several shards spoils this. All of them have to run it in step, and each stands still while it waits for the others. VoltDB has reported around a thousand cross-shard writes a second, far below what single shards do, and more machines do not raise it. Simple key-value data splits well. Data with many secondary indexes tends to need several shards at once.</p>
+    <h3>Can one thread carry your load? Do the sum</h3>
+    <p><b>Multiply your busiest second by the time one transaction takes.</b> At 4,000 writes a second and 0.05 ms each, the thread works 200 ms of every second. That is comfortable. At 0.5 ms each it would need two seconds of work per second, which no single thread can do. Then you have to shard, and that only helps if almost every transaction stays inside one shard.</p>
+    <p><b>Then look at your worst transaction, not the average one.</b> If one of them takes two seconds, everybody stands still for two seconds. A trip to disk has the same effect on a small scale. So the active data has to fit in memory, and rarely used data may live on disk only as long as no ordinary transaction asks for it.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-12" data-vol="12" hidden>
+  <section class="prose">
+    <p class="lede">Two couriers, two safes. Ines looks in the red one and wants to write in the blue. Bruno looks in the blue one and wants to write in the red. Each politely waits for the other to finish. It is still dark, and they are still there.</p>
+    <p>Find an order that jams at two-phase locking, and one that only makes somebody wait.</p>
+  </section>
+  <div class="lab" data-lab="board-safes"></div>
+  <section class="prose">
+    <h3>Two-phase locking: hold everything until you are done</h3>
+    <aside class="note"><h4>2PL is not 2PC</h4><p>Two-phase <em>locking</em> keeps transactions apart. Two-phase <em>commit</em> (<a href="#vol-14">No. 14</a>) makes several machines agree. Only the names are alike.</p></aside>
+    <p>For about thirty years this was the only practical way to be serializable. It is still what MySQL and SQL Server use at their serializable level, and Db2 at the one it calls repeatable read. At the levels so far, only writers locked the rows they changed. Here <b>readers take locks too</b>. Every row has a lock with two modes:</p>
+    <table class="ledger">
+      <thead><tr><th scope="col">You want to</th><th scope="col">Nobody holds it</th><th scope="col">Others are reading</th><th scope="col">Someone is writing</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Read (shared lock)</th><td data-h="Nobody holds it">Go</td><td data-h="Others are reading">Go, reading is shared</td><td data-h="Someone is writing">Wait</td></tr>
+        <tr><th scope="row">Write (exclusive lock)</th><td data-h="Nobody holds it">Go</td><td data-h="Others are reading">Wait for all of them</td><td data-h="Someone is writing">Wait</td></tr>
+      </tbody>
+    </table>
+    <ul class="ticks">
+      <li><b>Read first and write later?</b> Your shared lock is upgraded to an exclusive one, which means waiting until the other readers have gone.</li>
+      <li><b>Every lock is kept until commit or abort.</b> In phase one a transaction only collects locks, in phase two it only releases them. Those are the two phases. (The full name of this strict form is <dfn>strong strict two-phase locking</dfn>, or SS2PL.) If it let go of a lock early, somebody could slip in between its read and its write.</li>
+    </ul>
+    <p>Compare that with snapshots, where reading and writing never got in each other's way. Here a reader blocks a writer and a writer blocks a reader. That is what closes every loophole, lost updates and write skew included.</p>
+    <h3>Deadlock: a circle of waiting</h3>
+    <p>With so many locks around, it happens easily that A waits for B while B waits for A. That is a <dfn>deadlock</dfn>, and no amount of patience resolves it. The database spots the circle and aborts one member so that the other can finish. Your app has to run the victim again.</p>
+    <h3>The price is waiting</h3>
+    <p>Taking and dropping locks costs something, but the waiting costs more. Watch what one long report does to the small writes around it.</p>
+  </section>
+  <div class="lab" data-lab="queue"></div>
+  <section class="prose">
+    <h3>One slow transaction and everyone is slow</h3>
+    <p>The report needs a shared lock on everything it reads. So it first waits for the writers in progress, and then all writers wait for it. The table is effectively read-only until it is done. That is why response times under 2PL are hard to predict, above all for the slowest few percent of requests, and why teams that use it watch for slow queries and set timeouts.</p>
+    <p>Deadlocks can happen at read committed too, but here they are far more common, and each one throws away finished work that has to be done again.</p>
+    <h3>How wide should a lock be?</h3>
+    <p>One hole is left. 2PL locks the rows you read, but a phantom is a row that was not there to be locked. The ransom desk keeps a book of demands, with an index sorted by amount. One transaction is adding up <b>every demand from $500 to $900</b>, and until it commits that total has to stay true. Tap the line to try to slip in a note.</p>
+  </section>
+  <div class="lab" data-lab="width"></div>
+  <section class="prose">
+    <h3>Lock the gap, not the row</h3>
+    <p>A row that does not exist has no lock, but it does have a <em>place</em>. An index is a sorted list, so a new $600 note has to go between two neighbours that are there already. Lock that gap, and nobody can put anything into it. This is an <dfn>index-range lock</dfn>, also called a next-key lock, and most 2PL databases use it.</p>
+    <p><b>It ends where the next entry happens to sit, not where your condition ends.</b> That is why an innocent $950 note has to wait. Too wide costs somebody a wait. Too narrow would let a phantom in. So databases round outwards, and the more entries an index has, the less they overshoot. In the same spirit, a search with two conditions may be locked through just one of them. Rows that fail the other condition then wait for nothing, and it is still correct.</p>
+    <p>The exact version, which covers the search condition and nothing else, is called a <dfn>predicate lock</dfn>. Every write is compared with every search that is still active, using both its old and its new value, because a row that <em>leaves</em> the range spoils the total as well. With many active searches that is a lot of comparing, which is why hardly anyone does it. Checking one spot in an index is far cheaper.</p>
+    <p>And if no index fits the search? Then there are no gaps to lock, and the database takes the whole table. It is safe, and miserable for everybody who writes to it. One more reason to index the columns you search by.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-13" data-vol="13" hidden>
+  <section class="prose">
+    <p class="lede">Nobody is stopped at the door this time. Everyone walks in, does their business and heads for the exit. But there is a thin wire across every row you looked at, and somebody checks it when you try to leave.</p>
+    <p>The barge again, now with <dfn>serializable snapshot isolation</dfn>. Find an order in which a clerk is turned away at commit, and read the reason. There are two different ones.</p>
+  </section>
+  <div class="lab" data-lab="board-wire"></div>
+  <section class="prose">
+    <p>Only two of the twenty orders get through without a retry, the ones where one clerk is completely done before the other starts. That is because both always write. A clerk who only looks is never turned away.</p>
+    <h3>The trouble is always an outdated premise</h3>
+    <p>Write skew follows one plot. You read a fact, the <dfn>premise</dfn>: "there are five tons on board". You decide something because of it. By the time you commit, the fact has changed. The database cannot know what your code does with a query result, so it plays safe: if the result would be different now, your writes may be wrong.</p>
+    <p><dfn>SSI</dfn>, short for serializable snapshot isolation, runs everything on ordinary snapshots and adds a check for exactly that. It watches for two cases:</p>
+    <ul class="ticks">
+      <li><b>The change came before your read.</b> Someone had an unfinished change to the row. Your snapshot skipped it, as it should. The database remembers that it skipped something. If that change has been committed by the time you want to commit, your premise is stale.</li>
+      <li><b>The change came after your read.</b> The database remembers who read which index entries, or which table if there is no index. It can forget that once you and everyone who overlapped with you have finished. A later writer sets off the tripwire. It looks like a lock, but it blocks no one. It only leaves a note.</li>
+    </ul>
+    <h3>Why it waits until you commit</h3>
+    <p>When the wire is touched, nothing has gone wrong yet. The other transaction may still abort, or finish after you. You may turn out never to write anything, and then an old view does no harm. So the database keeps the note and decides at the last moment. This spares a lot of transactions, and it means that long reports, which only read, are left in peace.</p>
+    <h3>Pessimists wait, optimists check</h3>
+    <p>2PL is <dfn>pessimistic</dfn>: if something might go wrong, wait until it is safe. Serial execution is the extreme case, as if every transaction locked the entire database. SSI is <dfn>optimistic</dfn>: carry on, check at the end, redo if needed. Which is better depends on how much people fight over the same rows. Try it.</p>
+  </section>
+  <div class="lab" data-lab="contention"></div>
+  <section class="prose">
+    <h3>What it costs: aborts instead of waiting</h3>
+    <ul class="ticks">
+      <li><b>Contention.</b> When many transactions want the same rows, much of the work is redone, and if the machine is already near its limit, the retries push it over. Fewer hot rows help. So do atomic increments, which can be applied in any order if nobody reads the counter in the same transaction.</li>
+      <li><b>Bookkeeping.</b> Tracking reads row by row is precise and heavy. Tracking by page or table is light and aborts innocents. PostgreSQL also uses theory to prove some suspicious cases harmless and lets them pass.</li>
+      <li><b>Length.</b> The longer a transaction reads and writes, the likelier a conflict, so keep those short. Still, one slow transaction does less damage here than under the other two methods.</li>
+    </ul>
+    <p>In return readers and writers never wait for each other, and response times stay steady. Two writers of the same row still queue, as they do under plain snapshots. The work is not tied to one core either. FoundationDB spreads the conflict check over several machines, so the method works across shards.</p>
+    <h3>The three roads, side by side</h3>
+    <table class="ledger">
+      <thead><tr><th scope="col">&nbsp;</th><th scope="col">One at a time</th><th scope="col">Two-phase locking</th><th scope="col">SSI</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">When two collide</th><td data-h="One at a time">They queue</td><td data-h="Two-phase locking">One waits for the other</td><td data-h="SSI">One is aborted at commit</td></tr>
+        <tr><th scope="row">One slow transaction</th><td data-h="One at a time">Stops everyone</td><td data-h="Two-phase locking">Stops all who need its rows</td><td data-h="SSI">Mostly hurts itself</td></tr>
+        <tr><th scope="row">Limited by</th><td data-h="One at a time">One core per shard</td><td data-h="Two-phase locking">Waiting and deadlocks</td><td data-h="SSI">Aborts on hot rows</td></tr>
+        <tr><th scope="row">Found in</th><td data-h="One at a time">VoltDB, Redis, Datomic</td><td data-h="Two-phase locking">MySQL, SQL Server, Db2</td><td data-h="SSI">PostgreSQL, CockroachDB, FoundationDB</td></tr>
+      </tbody>
+    </table>
+    <p>Checking at the end is an old idea, but SSI itself was first described in 2008, which makes it young for a database algorithm. Besides the systems in the table, close relatives run in SQL Server's Hekaton engine, HyPer and BadgerDB. Should everyone pay for the extra bookkeeping? Published measurements point both ways, so try it with your own load before you decide.</p>
+    <aside class="bonus"><h4>Bonus pages: turning it on</h4><p>CockroachDB runs serializable unless you ask for less. In PostgreSQL set <code>default_transaction_isolation</code> to <code>serializable</code> for the services that need it, and wrap each transaction in a retry loop for SQLSTATE <code>40001</code> and <code>40P01</code>. The protection only holds between transactions that all use the level.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-14" data-vol="14" hidden>
+  <section class="prose">
+    <p class="lede">One sale, three machines. The lot is on one database shard (a slice of the data on its own machine), the money on a second, the courier booking on a third. Somebody has to say "now". What if that somebody drops dead with the word on their lips?</p>
+    <p>Step through a commit. Break things whenever you like.</p>
+  </section>
+  <div class="lab" data-lab="twopc"></div>
+  <section class="prose">
+    <h3>One machine has it easy</h3>
+    <p>On a single database the outcome hangs on one small write. The changed data goes to the log first, then a <dfn>commit record</dfn>. If that record reached the disk, the transaction happened. If not, recovery undoes it. One disk decides, and nobody can disagree with it.</p>
+    <p>Read replicas do not change this. With a single leader, only the leader runs transactions, and the followers replay what it has already committed.</p>
+    <h3>Several machines can disagree</h3>
+    <p>A transaction that touches several machines is a <dfn>distributed transaction</dfn>. Two shards will do it, or a row on one machine and an index entry on another. If you just tell each machine to commit, one may refuse because of a constraint, one may never get the message, one may crash. The others have committed by then, people have already read their data, and it cannot be taken back.</p>
+    <p>Getting all of them to commit, or all to abort, is called the <dfn>atomic commitment</dfn> problem. Keeping them isolated from other transactions is a separate matter. The methods from Nos. 11 to 13 all have versions that work across machines.</p>
+    <h3>Two-phase commit: ask first, then tell</h3>
+    <ol class="rules">
+      <li>The transaction gets a globally unique ID. The app reads and writes on each database, called a <dfn>participant</dfn>, as usual.</li>
+      <li><b>Prepare.</b> The <dfn>coordinator</dfn>, or transaction manager, asks each participant: can you commit? A yes means everything is on disk, every constraint is checked, and no excuse will be accepted later, not a crash, not a full disk. The participant gives up its right to abort.</li>
+      <li><b>Decide.</b> All yes means commit. A no, or silence, means abort. The coordinator writes the decision to its own disk. That is the <dfn>commit point</dfn>.</li>
+      <li><b>Tell everyone.</b> And keep telling them, for as long as it takes. A participant that was down hears it when it returns.</li>
+    </ol>
+    <h3>Why asking first makes the difference</h3>
+    <p>Both versions send messages, and messages get lost. The difference is what a loss does. Take the Payments database:</p>
+    <table class="ledger">
+      <thead><tr><th scope="col">This gets lost</th><th scope="col">Just telling everyone</th><th scope="col">Asking first</th></tr></thead>
+      <tbody>
+        <tr><th scope="row" data-h="This gets lost">"Can you commit?" or its answer</th><td data-h="Just telling everyone">There is no such question.</td><td data-h="Asking first">Silence counts as no. Everyone aborts, and nobody had committed yet.</td></tr>
+        <tr><th scope="row" data-h="This gets lost">"Commit!"</th><td data-h="Just telling everyone">Payments hears nothing, gives up and rolls back. The lot is already sold. The databases disagree.</td><td data-h="Asking first">Payments has promised, so it may not roll back. It keeps everything ready until the order is repeated.</td></tr>
+      </tbody>
+    </table>
+    <p>So it is the promise that does the work. <b>Twice a door closes for good.</b> After its yes, a participant can no longer back out, although the coordinator may still decide to abort. After writing its decision, the coordinator cannot back out either. On a single database both doors close in the same instant, with that one commit record.</p>
+    <h3>In doubt: when the coordinator goes silent</h3>
+    <p>If the coordinator disappears before it has asked, everyone can safely abort. Once you have voted yes, you are <dfn>in doubt</dfn>:</p>
+    <ul class="ticks">
+      <li>Committing alone may be wrong, because someone else may have voted no.</li>
+      <li>Aborting alone may be wrong, because someone else may already have been told to commit.</li>
+      <li>Waiting longer tells you nothing, so a timeout does not help.</li>
+    </ul>
+    <p>The basic protocol does not let the participants settle it among themselves either. They wait until the coordinator returns and reads its log. If it finds no decision there, the answer is abort. This is why the decision has to be on disk <em>before</em> anyone is told.</p>
+    <h3>Meanwhile, the locks stay</h3>
+    <p>Why not just leave the stuck transaction in a corner? Because it holds locks on every row it changed. Anyone who needs those rows waits as well, possibly even to read them. Say the coordinator's machine needs an hour on a Friday evening. For that hour every request for those rows hangs, each hanging request keeps a connection from your pool, and soon pages that have nothing to do with the sale stop loading. Restarting the database does not help: a prepared transaction has to survive a restart, locks and all.</p>
+    <p>If the coordinator's log is gone for good, no program can work out the answer. A person has to open each database, find out whether any of them has already committed or aborted, and make the others match. Losing only the last few entries is sneakier. The coordinator comes back, finds no decision, and honestly tells everyone to abort a sale that some of them have already committed.</p>
+    <p>Many systems also have an emergency exit, the <dfn>heuristic decision</dfn>: a participant picks an outcome by itself, without having been told. It frees the locks, and it can break atomicity. You can try both above.</p>
+  </section>
+  <section class="prose" data-extra="three-phase commit, and what is used instead">
+    <h3>Can it be made not to block?</h3>
+    <p>2PC is called a <dfn>blocking</dfn> protocol because of that wait. <dfn>Three-phase commit</dfn> avoids it on paper, by assuming that messages and pauses have a known maximum length. Real networks and real garbage collectors promise no such thing, and then 3PC can end with a split result.</p>
+    <p>What works in practice is to stop relying on one coordinator. Give the job to a small group of machines that agree through a <dfn>consensus</dfn> algorithm, so that the decision survives the loss of any one of them.</p>
+    <aside class="bonus"><h4>Bonus pages: for the ops side</h4><p>PostgreSQL ships with <code>max_prepared_transactions = 0</code>, which switches this feature off. If you do use it, alert on old rows in <code>pg_prepared_xacts</code>. A forgotten one holds its locks and also stops vacuum from cleaning up.</p></aside>
+  </section>
+</article>
+
+<article class="vol" id="vol-15" data-vol="15" hidden>
+  <section class="prose">
+    <p class="lede">A worker takes a message off a queue: "Lot 88 sold, take one crate out of stock." It does the work and crashes before it can say so. The queue, sensibly, delivers the message again.</p>
+    <p>Pick a strategy, then crash the worker at every possible point. The stock should go down by one. Not zero, not two.</p>
+  </section>
+  <div class="lab" data-lab="delivery"></div>
+  <section class="prose">
+    <h3>The effect should happen once, however often the message comes</h3>
+    <p>You cannot promise that a message is delivered only once. What you can promise is that its <em>effect</em> happens once, which is what <dfn>exactly-once semantics</dfn> means. The four strategies fall into three kinds:</p>
+    <table class="ledger">
+      <thead><tr><th scope="col">Kind</th><th scope="col">How</th><th scope="col">A crash in between means</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">At most once</th><td data-h="How">Acknowledge, then work</td><td data-h="A crash in between means">The work is never done</td></tr>
+        <tr><th scope="row">At least once</th><td data-h="How">Work, then acknowledge</td><td data-h="A crash in between means">The work is done again</td></tr>
+        <tr><th scope="row">Effectively once</th><td data-h="How">Commit both together, or remember the message ID</td><td data-h="A crash in between means">The repeat changes nothing</td></tr>
+      </tbody>
+    </table>
+    <h3>Remember the message ID, in the same transaction</h3>
+    <p>The nicest solution needs nothing but ordinary transactions in one database. Give every message a unique ID, and write that ID down <b>in the same commit as the work</b>. From then on the ID is proof. If it is in the table, the work is done. If it is not, nothing has been done.</p>
+    <pre class="typed"><code>BEGIN;
+-- unique column: a repeat fails here
+INSERT INTO handled (message_id) VALUES ('m-88');
+UPDATE stock SET crates = crates - 1
+  WHERE lot = 88;
+COMMIT;
+-- only now: acknowledge the message</code></pre>
+    <p>However the worker dies, the next delivery only has to look for the ID:</p>
+    <table class="ledger">
+      <thead><tr><th scope="col">The first attempt</th><th scope="col">The second one finds</th><th scope="col">So it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row" data-h="The first attempt">died before the commit</th><td data-h="The second one finds">No ID, and no change to the stock</td><td data-h="So it">Does the whole job</td></tr>
+        <tr><th scope="row" data-h="The first attempt">committed, but died before acknowledging</th><td data-h="The second one finds">The ID, and one crate already gone</td><td data-h="So it">Acknowledges and does nothing else</td></tr>
+        <tr><th scope="row" data-h="The first attempt">is slow and still at it</th><td data-h="The second one finds">An ID that is not committed yet</td><td data-h="So it">Is held up by the unique constraint, and refused if the first one commits</td></tr>
+      </tbody>
+    </table>
+    <p>Once the <dfn>broker</dfn>, the server that runs the queue, has the acknowledgement, it should not send that message again. The ID can then be deleted, in a transaction of its own. If the worker dies before it gets round to that, an old ID takes up a few bytes and does no harm.</p>
+    <p>The handler is now <dfn>idempotent</dfn>: running it again changes nothing more. Kafka Streams uses a similar idea. In a sharded database the ID and the stock may live on different shards, and then the database's own distributed commit is useful.</p>
+    <aside class="bonus"><h4>Bonus pages: do not delete the ID too soon</h4><p>Some queues can hand you a message again even after you have acknowledged it. Amazon says so of its standard SQS queues: rare, but possible. Keep the IDs for a few days instead of clearing them at once.</p></aside>
+    <h3>The other way: commit both systems together</h3>
+    <p>You could also make the broker's acknowledgement and the database write a single atomic commit across two products. This is a <dfn>heterogeneous</dfn> distributed transaction. It works, on one condition: everything with an effect has to take part. A text message or an email cannot be prepared and rolled back, so it may still go out twice.</p>
+  </section>
+  <section class="prose" data-extra="XA, and why it has a bad name">
+    <h3>XA: a standard for committing across products</h3>
+    <p><dfn>XA</dfn> has been the standard for this since 1991. If you ever inherit a big Java application, you may find it under the name JTA: one method marked as a transaction, with a database and a message queue both inside it. The name suggests something on the network, but XA is only a set of C functions. Your database's driver implements them, and a coordinator calls them to ask "can you?" and then to say "do it". Often the coordinator is a library inside your own application server. Most large relational databases and older message brokers can take part.</p>
+    <p>It costs extra disk syncs and extra round trips, and many cloud services will not offer it. Slowness is not the worst part, though. Sooner or later a coordinator's log is lost or damaged, and a transaction is left in doubt with nobody to decide it. Such <dfn>orphans</dfn> keep their locks until a person clears them.</p>
+    <h3>Inside one database it works well</h3>
+    <p>When all participants run the same software, the design can be better. The NewSQL databases from No. 2 do it across their shards, and Kafka does it across its topics. Look inside and you will often find two-phase commit again, with its worst habits removed. Here is what changes:</p>
+    <table class="ledger">
+      <thead><tr><th scope="col">The weak spot</th><th scope="col">XA, between products</th><th scope="col">Inside one database</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Who holds the decision?</th><td data-h="XA, between products">Usually a library in your app process, with its log on that server's disk. A machine you thought disposable is now as precious as the database.</td><td data-h="Inside one database">A replicated coordinator. If it dies, another takes over.</td></tr>
+        <tr><th scope="row">How does word get around?</th><td data-h="XA, between products">Through your app and its drivers. Database and coordinator cannot talk directly, so your app stays the weak spot even if you replicate the coordinator. An app that could resume in mid-transaction would fix that, but no common tool offers it.</td><td data-h="Inside one database">Coordinator and shards talk to each other.</td></tr>
+        <tr><th scope="row">What if a participant dies?</th><td data-h="XA, between products">Everyone waits for it, or aborts.</td><td data-h="Inside one database">Each shard has replicas, so one dead machine rarely matters.</td></tr>
+        <tr><th scope="row">Who notices conflicts?</th><td data-h="XA, between products">Nobody. XA has to suit every product, so there is no common way to exchange locks. A deadlock across two systems goes unseen, and SSI does not work.</td><td data-h="Inside one database">Commit and concurrency control are built together. Deadlocks are found, and reads agree across shards.</td></tr>
+      </tbody>
+    </table>
+    <p>The replication underneath is normally a consensus algorithm. Snapshot isolation and SSI are both available across shards this way. So "avoid distributed transactions" is good advice between products, and out of date inside one.</p>
+  </section>
+</article>
+
+<article class="vol" id="vol-16" data-vol="16" hidden>
+  <section class="prose">
+    <p class="lede">You have eight jobs on the desk and a client who pays for protection by the cent. A unique constraint is nearly free. A serializable level costs retries. A distributed commit across products costs sleep.</p>
+    <p>For each job choose the <b>cheapest remedy that really holds</b>. Too weak and somebody gets hurt. Too strong and you are padding the bill. (The prices are invented. Only their order matters: more waiting, more retries and more moving parts cost more.)</p>
+  </section>
+  <div class="lab" data-lab="finale"></div>
+  <section class="prose">
+    <h3>Six questions that lead to the right tool</h3>
+    <ol class="rules">
+      <li><b>One record, simple change?</b> An atomic update or a conditional write is enough.</li>
+      <li><b>Can the database enforce the rule?</b> Declare the constraint and let it.</li>
+      <li><b>Several records that must agree?</b> One transaction. If it reads a lot, use a snapshot.</li>
+      <li><b>A decision based on rows you do not change?</b> Lock those rows, or go serializable.</li>
+      <li><b>A decision based on finding nothing?</b> A constraint if one fits, otherwise serializable.</li>
+      <li><b>Several systems?</b> IDs and idempotent handlers first. A cross-system commit last.</li>
+    </ol>
+    <p>None of this depends on tables and SQL. Documents, graphs and key-value pairs get into the same trouble as soon as two of them have to agree.</p>
+    <aside class="bonus"><h4>Bonus pages: a first hour in any codebase</h4><p>Look up your database's default level. Search for "read, change, save" in your ORM code. Search for "check, then insert" without a constraint. Look for calls to other services inside open transactions. Find out who retries error 40001. If nobody does, start there.</p></aside>
+    <h3>If an interviewer asks</h3>
+    <dl class="defs qa">
+      <div><dt>"What does snapshot isolation not protect you from?"</dt><dd>Write skew, and phantoms that lead to a write. Name an example: two people act on the same check and change different rows.</dd></div>
+      <div><dt>"We need exactly-once processing. How?"</dt><dd>At-least-once delivery plus an idempotent handler that stores the message ID in the same transaction as its effect.</dd></div>
+      <div><dt>"What is wrong with two-phase commit?"</dt><dd>It blocks. If the coordinator fails after the votes, participants hold their locks until it returns. The cure is a replicated coordinator.</dd></div>
+      <div><dt>"Why not make everything serializable?"</dt><dd>You can, if transactions are short and few rows are hot. You pay in waiting (2PL) or retries (SSI), and your code has to handle those retries.</dd></div>
+    </dl>
+  </section>
+</article>
+
+<section id="card" class="view" hidden>
+  <div class="pocket">
+    <h2>Pocket card</h2>
+    <p>Two minutes, everything you need to remember. The table is worked out live: your browser runs every possible order of each case at each level and reports what it finds.</p>
+    <div id="matrix"></div>
+    <div class="cardgrid" id="gists"></div>
+    <div class="cardcols">
+      <section><h3>Default levels to know</h3>
+        <dl class="defs">
+          <div><dt>PostgreSQL, Oracle, SQL Server</dt><dd>Read committed</dd></div>
+          <div><dt>MySQL (InnoDB)</dt><dd>Repeatable read, without lost-update detection</dd></div>
+          <div><dt>CockroachDB</dt><dd>Serializable</dd></div>
+          <div><dt>Aurora DSQL</dt><dd>Snapshot, the only level</dd></div>
+        </dl></section>
+      <section><h3>Three roads to serializable</h3>
+        <dl class="defs">
+          <div><dt>One at a time</dt><dd>Tiny transactions, in memory, one shard each</dd></div>
+          <div><dt>Two-phase locking</dt><dd>Everyone waits. Unsteady response times, deadlocks</dd></div>
+          <div><dt>SSI</dt><dd>Readers and writers never wait for each other. Aborts and retries under contention</dd></div>
+        </dl></section>
+      <section><h3>Easily confused</h3>
+        <dl class="defs">
+          <div><dt>2PL and 2PC</dt><dd>Isolation, and commit across machines</dd></div>
+          <div><dt>Atomic</dt><dd>In ACID: undo on failure. In threading: not visible half done</dd></div>
+          <div><dt>"Serializable" in Oracle</dt><dd>Snapshot isolation</dd></div>
+          <div><dt>In doubt</dt><dd>Voted yes, waiting for the coordinator, holding locks</dd></div>
+        </dl></section>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <nav class="chapters" aria-label="Chapters"><a href="../07-sharding/index.html">Previous: Sharding</a> <a href="../../index.html">All chapters</a> <a href="../09-distributed-trouble/index.html">Next: The Trouble with Distributed Systems</a></nav>
+</footer>
+
+<dialog id="settings" aria-labelledby="settings-h">
+  <h2 id="settings-h">Pace and progress</h2>
+  <div id="settings-body"></div>
+</dialog>
+
+<script src="js/engine.js"></script>
+<script src="js/scenarios.js"></script>
+<script src="js/covers.js"></script>
+<script src="js/volumes.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/board.js"></script>
+<script src="js/labs-start.js"></script>
+<script src="js/labs-isolation.js"></script>
+<script src="js/labs-serial.js"></script>
+<script src="js/labs-commit.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

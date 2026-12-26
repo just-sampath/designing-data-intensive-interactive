@@ -1,0 +1,8 @@
+# The book PDFs are copyrighted and must never be published with the site
+references/
+*.pdf
+
+.claude/
+node_modules/
+.DS_Store
+Thumbs.db

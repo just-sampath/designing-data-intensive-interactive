@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sorting Office No. 5: encoding and evolution, byte by byte</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Pack one record as JSON, MessagePack, Protocol Buffers and Avro, tap any byte to see what it means, then keep old and new code reading each other's data through a rolling upgrade.">
+<meta name="theme-color" content="#CFE0EF">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2313235B'/%3E%3Crect x='5' y='8' width='22' height='17' fill='%23CDA06A'/%3E%3Crect x='14' y='8' width='4' height='17' fill='%23BE1E2D'/%3E%3Crect x='5' y='15' width='22' height='3' fill='%23BE1E2D'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Extra+Condensed:wght@700;800&family=Sofia+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Sometype+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/office.css">
+<link rel="stylesheet" href="css/benches.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the current bay</a>
+
+<header class="desk">
+  <a class="home" href="../../index.html" aria-label="All chapters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 10v10h12V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg><span>All chapters</span></a>
+  <button class="rack-open" type="button" aria-expanded="false" aria-controls="rack"><span class="rack-now">Front counter</span><span class="rack-short">Bays</span><span class="rack-count"></span></button>
+  <nav class="rack" id="rack" aria-label="Bays">
+    <ol class="rack-list"></ol>
+    <fieldset class="pace-switch pick"><legend>Pace</legend><div class="pick-row">
+      <label><input type="radio" name="pace-nav" value="quick"><span>Quick pass</span></label>
+      <label><input type="radio" name="pace-nav" value="full"><span>Full tour</span></label></div></fieldset>
+    <button class="btn quiet wipe" type="button">Clear my progress</button>
+  </nav>
+</header>
+
+<main id="main" tabindex="-1">
+
+<section class="cover" id="front-counter">
+  <div class="cover-text">
+    <h1>Sorting Office No. 5</h1>
+    <p class="lede">Your program holds objects. Networks and disks only carry bytes. This office packs one into the other, and keeps the parcels readable while half the staff use last month's forms and half use this month's.</p>
+    <p class="cover-go"><a class="btn big" id="begin" href="#two-versions">Start with bay 1</a> <span id="resume"></span></p>
+    <p>It covers encoding and evolution: chapter 5's ground, taught from scratch for someone who ships backends but never studied system design.</p>
+    <p class="cover-ten"><b>Only ten minutes?</b> Take <a href="#two-versions">bay&nbsp;1</a>, on why old and new code must read each other's data, and <a href="#weigh-in">bay&nbsp;5</a>, where you tap through the bytes.</p>
+    <form class="pace" aria-label="Choose your pace">
+      <label class="pace-card"><input type="radio" name="pace-cover" value="quick"><span><b>Quick pass</b> <em>9 bays, about 45 minutes</em><small>The core: compatibility, the four formats, schema changes, databases, services, messages and the final shift. Leaves out language serialisers, text format traps, JSON Schema, varints, schema registries, load balancing and workflows.</small></span></label>
+      <label class="pace-card"><input type="radio" name="pace-cover" value="full"><span><b>Full tour</b> <em>16 bays, about 105 minutes</em><small>Everything. A bay takes about 5 to 8 minutes and stands on its own, so stop anywhere. The office remembers your place.</small></span></label>
+    </form>
+  </div>
+  <div class="cover-scale"><div data-lab="weighCover"></div></div>
+  <div class="sheet">
+    <h2>One stamp for each bay</h2>
+    <p class="sheet-note"></p>
+    <ol class="sheet-list"></ol>
+  </div>
+</section>
+
+<section class="bay" id="two-versions" hidden>
+  <header class="bay-head"><h2>Two versions on duty</h2><p class="q">Why does shipping a small change to a record break things that you never touched?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p>You add a field to an object, deploy, and call it done. But a new feature nearly always changes the data behind it too, and that data is written by one version of your code and read by another.</p>
+      <p>The two versions overlap because a deploy takes time. In a <dfn>rolling upgrade</dfn> (also called a staged rollout) you replace a few servers, watch them, then do the next few. Nobody sees downtime, a bad build is caught while it affects few users, and releases can be small and frequent.</p>
+      <p>The price: for a while, <b>old code and new code run side by side</b>, sharing one database. Here are six clerks doing exactly that.</p>
+    </div>
+    <div class="bench" data-lab="fleet"></div>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Two directions, two names</h3>
+      <p><dfn>Backward compatible</dfn>: new code can read what old code wrote. It looks back at the past.</p>
+      <p><dfn>Forward compatible</dfn>: old code can read what new code wrote. It survives a future it knows nothing about.</p>
+      <p>Backward is usually the easier promise to keep. The old format is no mystery: it's in your repository, and you can test against it before you release. Forward is a promise made ahead of time. Last month's build is already running and nobody can go back and teach it about today's field, so it must have been written from the start to pass over what it doesn't know.</p>
+      <p>It isn't only servers. A phone app updates when its owner feels like it, so your API may meet a version from two years ago tonight.</p>
+    </div>
+    <div class="bench" data-lab="direction"></div>
+  </div>
+  <div class="note-row">
+    <h3>Two places where the question gets harder</h3>
+    <p><b>An API asks it twice.</b> Every call is two messages, and the reader changes half way: the server reads the request, then the client reads the response. So when an old app calls a new server, the request needs backward compatibility and the response needs forward. When a new app calls an old server, both flip.</p>
+    <p><b>Old code may also write.</b> It loads a record, changes one thing and saves it. If it dropped the field it didn't recognise, the new data is now gone, destroyed by code that did just what it was written to do. For records that get edited, ignoring a stranger isn't enough. You also have to hand it back unharmed. In bay 10 you can watch a field disappear this way.</p>
+  </div>
+  <div class="note-row" data-extra="How different databases live with mixed versions">
+    <h3>Databases take one of two positions</h3>
+    <p>A relational database enforces <b>one schema at any moment</b>. You move it along with a migration (<code>ALTER TABLE</code>), and every row appears to follow.</p>
+    <p>A document store that checks nothing on write, often called schemaless or schema-on-read, simply lets <b>rows of every age sit together</b> and leaves the reader to cope. Under either one, your code still has to survive the overlap.</p>
+  </div>
+  <p class="takeaway">Assume old and new code are always running together. Every format change then has to answer two questions: can new read old (backward), and can old read new (forward)?</p>
+</section>
+
+<section class="bay" id="packing" hidden>
+  <header class="bay-head"><h2>Objects can't be posted</h2><p class="q">Why can't you just send the object you already have in memory?</p></header>
+  <div class="pair">
+    <div class="say flow">
+      <p>In memory, an object is mostly <dfn>pointers</dfn>: numbers that say "the text is over there, at address 0x5A10". That layout is ideal for a CPU. It means nothing to anyone else, because every process has its own memory with its own things at each address.</p>
+      <p>Post one and see.</p>
+    </div>
+    <div class="bench" data-lab="heap"></div>
+  </div>
+  <div class="note-row">
+    <h3>The words for it</h3>
+    <p>Turning objects into a self-contained run of bytes is <dfn>encoding</dfn>. You do it whenever data leaves the process: a response body, a cache entry, a file, a message on a queue. You will also hear <b>serialisation</b> and <b>marshalling</b>. Going back is <dfn>decoding</dfn>, also parsing, deserialisation or unmarshalling. This site says encoding, because "serialisable" has a second, unrelated meaning in database transactions that you'll meet later.</p>
+    <p>Must you always convert? Not if the bytes are laid out so that a program can walk around in them as they are. <b>FlatBuffers</b> and <b>Cap'n Proto</b> are <dfn>zero-copy</dfn> formats built on that idea. In place of a memory address they store a distance, such as "the text starts 24 bytes further on", which is true in any process. So a program can use the bytes exactly where they landed. Some analytics databases go one further and add up columns while they're still compressed. Most software still converts.</p>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>The tempting shortcut</h3>
+      <p>You want to keep a parcel object in Redis overnight. In Python that is one line, <code>pickle.dumps(parcel)</code>, and in the morning one more line brings it back. No schema, no mapping code. Java and Ruby have built-in versions of the same thing, and it is very easy to like.</p>
+      <p>The catch is in how they rebuild it. The bytes name a class, and the decoder builds whatever class it's told to.</p>
+    </div>
+    <div class="bench" data-lab="trap"></div>
+  </div>
+  <div class="ledger">
+    <h3>Why native formats don't belong in your storage</h3>
+    <dl>
+      <div><dt>Whoever writes the bytes picks the objects</dt><dd>You just did it. A stranger's bytes decide which classes get created, and some classes do something the moment they exist. Chain a few together and the stranger is running commands on your server. Major Java application servers and Ruby on Rails have both had holes of this kind.</dd></div>
+      <div><dt>Your class becomes your file format</dt><dd>Rename a class or move a field in an innocent clean-up, and last week's dump may refuse to load. Few of these tools have a proper plan for old and new versions living side by side.</dd></div>
+      <div><dt>Only one language can open it</dt><dd>A Go service can't sensibly read a pickle, and neither can the partner who wants your data. If you ever change language, everything you kept has to be converted first.</dd></div>
+      <div><dt>The convenience isn't free</dt><dd>Java's built-in version is the standard bad example: slow in both directions, and bigger than the same content in most other formats.</dd></div>
+    </dl>
+  </div>
+  <p class="takeaway">Anything that leaves the process must be encoded into bytes that stand on their own. Use your language's built-in object dump only for short-lived data that you wrote yourself, never for storage or for input from outside.</p>
+</section>
+
+<section class="bay" id="text-labels" hidden>
+  <header class="bay-head"><h2>Text formats and their small print</h2><p class="q">JSON works fine every day. Where does it quietly hand you the wrong value?</p></header>
+  <div class="note-row">
+    <p>JSON, XML and CSV are readable, every language speaks them, and two companies can agree on one in a single meeting. That last point matters more than speed or beauty, and it's why they aren't going away.</p>
+    <p>People argue endlessly about their looks. XML in particular is wordy (every name appears twice) and has more features than most projects need. Those are matters of taste. The gaps below are not: three machines show you the ones that cause real incidents.</p>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Numbers</h3>
+      <p>JSON can tell <code>"7"</code> from <code>7</code>, but it has one kind of number. It doesn't say integer or decimal, and it doesn't say how precise.</p>
+      <p>JavaScript reads every JSON number into a 64-bit <dfn>floating-point</dfn> value (a <code>double</code>), which can only hold whole numbers exactly up to 2<sup>53</sup>. Plenty of IDs are longer than that.</p>
+      <p>XML and CSV are vaguer still. Without a separate schema, <code>007</code> could be the number seven or a locker code whose zeros matter.</p>
+    </div>
+    <div class="bench" data-lab="numbers"></div>
+  </div>
+  <div class="pair">
+    <div class="say flow">
+      <h3>Raw bytes</h3>
+      <p>JSON and XML hold text. An image, a hash or a signature is not text; it's a <dfn>binary string</dfn>, any bytes at all. The usual workaround is <dfn>Base64</dfn>: rewrite every three bytes as four safe letters, so the result is about a third bigger. Then note in the schema that this "string" is really bytes, because nothing in the JSON will say so.</p>
+      <p>Sign for a delivery and see what your signature weighs.</p>
+    </div>
+    <div class="bench" data-lab="signature"></div>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Commas</h3>
+      <p>CSV has no schema at all. What column three means is agreed somewhere else, by people. It only handles flat tables, and the escaping rules were written down late (RFC 4180), so not every parser follows them.</p>
+    </div>
+    <div class="bench" data-lab="csv"></div>
+  </div>
+  <div class="note-row">
+    <h3>One missing thing behind all three</h3>
+    <p>Look back at what went wrong. A rounded ID, a picture posing as text, a column read under the wrong name: each time the data arrived intact and the reader <b>guessed its meaning</b>. The format didn't say, so somebody has to.</p>
+    <p>That somebody can be a <b>schema</b>, a written description of each field and its type. XML Schema and JSON Schema both exist, and both take real effort to learn. Or it can be <b>your code</b>, with "id is a string, photo is Base64" built into every program that touches the data. Many teams do the second without noticing that they've chosen it.</p>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>Modern JavaScript has a way out of the number trap: the function you pass to <code>JSON.parse</code> now receives the original text of each number (<code>context.source</code>), so you can build a <code>BigInt</code> from it. Chrome, Firefox and Safari all support it since 2025. Sending long IDs as strings is still the choice that works with everyone's client.</p></aside>
+  <p class="takeaway">Text formats are good enough for exchanging data between organisations. Send long IDs and money as strings, send bytes as Base64, use a real CSV library, and write the meaning of each field down somewhere.</p>
+</section>
+
+<section class="bay" id="json-schema" hidden>
+  <header class="bay-head"><h2>A rulebook for JSON</h2><p class="q">Your JSON passed validation. How can the typo still be in there?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p><dfn>JSON Schema</dfn> describes what a JSON document should look like. You've probably met it without noticing: it sits inside OpenAPI files, in schema registries (shared stores of schemas, see bay 9) such as Confluent's and Apicurio, and in databases (<code>pg_jsonschema</code> for PostgreSQL, <code>$jsonSchema</code> in MongoDB).</p>
+      <p>There are two layers to it. The first says what kind of value goes in a box: text, a whole number, a list and so on. The second says which values of that kind are allowed, such as a weight above 0 and no more than 30,000 grams.</p>
+      <p>You are the inspector. Get a wrong form past the desk.</p>
+    </div>
+    <div class="bench" data-lab="inspector"></div>
+  </div>
+  <div class="note-row">
+    <h3>Open and closed forms</h3>
+    <p>By default a JSON Schema is <dfn>open</dfn>: a field it doesn't mention may be there, with any type. So the schema is really a list of what's <b>forbidden</b>, and a misspelt optional field sails through as an unknown extra.</p>
+    <p>Set <code>additionalProperties: false</code> and it becomes <dfn>closed</dfn>: only listed fields are allowed. That catches typos. It also means an old validator refuses a new field, so you've given up forward compatibility.</p>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Rules about the keys</h3>
+      <p>JSON object keys are always strings. Suppose you want a map from shelf number to how many parcels sit there. There's no such type, so you describe it with a pattern the keys must match, and close the form to everything else.</p>
+    </div>
+    <div class="bench" data-lab="shelfmap"></div>
+  </div>
+  <div class="pair even">
+    <div class="say">
+      <h3>Powerful, and heavy</h3>
+      <p>JSON Schema goes much further. This one says: a parcel going abroad must carry a customs code. It uses a <b>named type</b> (<code>code</code>) and an <b>if/then rule</b>. Schemas can also refer to other schemas, even on somebody else's server.</p>
+      <p>Now ask the evolution question. Next month the rule should cover islands too. Will last month's validator accept the new documents? No single line answers that. You have to work out which documents each version lets through, and compare the two sets. Every condition makes that harder, and a remote reference adds a file that must be fetched and may have changed. XML Schema has the same trouble.</p>
+    </div>
+    <pre class="form"><code>{
+  "$defs": {
+    "code": {
+      "type": "string",
+      "pattern": "^[0-9]{4,10}$"
+    }
+  },
+  "type": "object",
+  "properties": {
+    "abroad": { "type": "boolean" },
+    "customs": {
+      "$ref": "#/$defs/code"
+    }
+  },
+  "if": {
+    "properties": {
+      "abroad": { "const": true }
+    },
+    "required": ["abroad"]
+  },
+  "then": { "required": ["customs"] }
+}</code></pre>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>Open schemas hide a trap when you add a field, even an optional one. Say version 2 declares <code>customs</code> as text. Under version 1 anybody could already have sent <code>"customs": 902</code>, a number, because an open form never objected. Version 2 then refuses that old document. For this reason Confluent's registry reports a property added to an open JSON Schema as breaking backward compatibility.</p></aside>
+  <p class="takeaway">An open JSON Schema tells you what isn't allowed and lets the unknown through. A closed one catches typos but makes old readers reject new fields. Choose on purpose.</p>
+</section>
+
+<section class="bay" id="weigh-in" hidden>
+  <header class="bay-head"><h2>The weigh-in</h2><p class="q">If JSON is wasteful, does switching to a binary format fix it?</p></header>
+  <div class="note-row flow">
+    <p>JSON is slimmer than XML, but both spend bytes on quotes, brackets and digits. The easy fix is to keep JSON's shape and write it in fewer bytes. At least a dozen formats do that. The ones you're likely to run into are <b>MessagePack</b>, <b>CBOR</b> (inside passkeys) and <b>BSON</b> (inside MongoDB). XML had its own attempts. Some can also hold what JSON can't, such as raw bytes. All of them give up the thing people like about JSON, that you can open it and read it.</p>
+    <p>The bench below encodes your parcel for real, in five formats. Every byte can be tapped.</p>
+  </div>
+  <div class="note-row">
+    <h3>How to read a byte</h3>
+    <p>A byte is eight bits. The tapes on this site print it as two <dfn>hexadecimal</dfn> digits, 0 to 9 and then a to f, because each digit stands for exactly four bits. So <code>7b</code> is 0111 and 1011.</p>
+    <p>Binary formats like to split a byte and let each part mean something. MessagePack opens your parcel with <code>86</code>: the 8 says "a map follows", the 6 says "with six fields". Four bits only count to 15, so a bigger map gets a different marker, with the count in the bytes after it. That's all the arithmetic you need here.</p>
+  </div>
+  <div class="bench wide" data-lab="weigh"></div>
+  <div class="note-row">
+    <h3>Where the bytes went</h3>
+    <p>MessagePack is <dfn>self-describing</dfn>: like JSON, it needs no schema to read, so it must carry <b>every field name in every record</b>. It saves the quotes and commas, because each piece of text starts with its length, so there's no end marker and nothing to escape. The result is a bit smaller. In the parcel this page starts you with, 41 of its 86 bytes are still names and their lengths. Is that saving, and perhaps some faster parsing, worth losing the ability to read a message in a log? Often not.</p>
+    <p>The other two get much smaller by moving the names out of the parcel and onto a form both sides hold: a <dfn>schema</dfn>. <b>Protocol Buffers</b> (Protobuf) keeps a number per field. <b>Avro</b> keeps nothing at all. The next bays show what each choice costs you when the form changes.</p>
+  </div>
+  <aside class="wire" data-extra="What compression does to these numbers"><h4>Telegram: beyond the chapter</h4><p>Measure with compression on. Gzip or Zstandard squeezes repeated field names very well, so a large batch of JSON rows shrinks a lot and the gap narrows. Single small messages, the kind you put on a queue, have little repetition to squeeze, and there the schema formats keep their lead. CPU time spent parsing is a separate question: measure that too.</p></aside>
+  <p class="takeaway">Binary JSON still ships every field name in every record, so it saves little. The big saving comes from a schema that both sides know, which lets the names stay at home.</p>
+</section>
+
+<section class="bay" id="numbers-for-names" hidden>
+  <header class="bay-head"><h2>Numbers instead of names</h2><p class="q">How does Protocol Buffers fit a field's identity and type into a single byte?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p>With <b>Protocol Buffers</b> you write the form before you pack anything. It goes in a <code>.proto</code> file, in a small <dfn>interface definition language</dfn> (IDL) made for the purpose. (<b>Apache Thrift</b> is a close cousin, so what you learn here carries over.) Each field gets a type, a name and a <dfn>field number</dfn>, also called a tag.</p>
+      <pre class="form"><code>syntax = "proto3";
+
+message Parcel {
+  int64  id        = 1;
+  string recipient = 2;
+  int32  grams     = 3;
+  bool   fragile   = 4;
+  repeated string contents = 5;
+  string note      = 6;
+}</code></pre>
+      <p>A generator turns this into classes for your language, and your code calls those to encode and decode. The language is deliberately small: it can say "an integer", but not "an integer between 1 and 30,000".</p>
+    </div>
+    <div class="bench" data-lab="protoTape"></div>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Numbers that grow as needed</h3>
+      <p>An <code>int64</code> could always take eight bytes, but most numbers are small. A <dfn>varint</dfn> (variable-length integer) uses only as many bytes as the number needs. In each byte, seven bits carry the number. The top bit is a flag: 1 means "another byte follows", 0 means "that's the end". The lowest seven bits travel first.</p>
+      <p>Take 640. In binary that's <code>101 0000000</code>, so two groups of seven. The low group is all zeros and goes first with its flag up: <code>80</code>. The other group is 5, with its flag down: <code>05</code>. The reader adds 0 and 5 &times; 128 and has 640 back.</p>
+      <p>Do it by hand once and it stays with you.</p>
+    </div>
+    <div class="bench" data-lab="switchboard"></div>
+  </div>
+  <div class="pair even">
+    <div class="say">
+      <h3>What the type hint is for</h3>
+      <p>The three type bits are called the <dfn>wire type</dfn>. They don't tell the reader that field 2 is a name, or even that it's text. They answer one modest question: <b>where does this value end?</b></p>
+      <p>That is enough to walk through a message containing fields you've never heard of. Read the field number and wire type, find the end, move to the next one. The whole of the next bay rests on this.</p>
+    </div>
+    <div class="slab"><h3>Finding the end</h3>
+      <table><thead><tr><th>Wire type</th><th>Used for</th><th>The value ends</th></tr></thead><tbody>
+        <tr><th>0, varint</th><td>int32, int64, bool</td><td>at the first byte whose top bit is 0</td></tr>
+        <tr><th>1, fixed</th><td>double</td><td>after 8 bytes</td></tr>
+        <tr><th>2, length first</th><td>text, bytes, nested messages</td><td>after as many bytes as the length says</td></tr>
+        <tr><th>5, fixed</th><td>float</td><td>after 4 bytes</td></tr></tbody></table></div>
+  </div>
+  <div class="note-row">
+    <h3>Two things that surprise people</h3>
+    <p><b>There is no list type.</b> <code>repeated</code> means the same field number may appear many times, and the reader collects them.</p>
+    <p><b>An unset field takes no bytes.</b> Untick "fragile" on the bench: it vanishes. The reader finds nothing for field 4 and fills in <code>false</code>.</p>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>Negative numbers in a plain <code>int32</code> or <code>int64</code> always take ten bytes, because the sign fills all the high bits. If a field is often negative, declare it <code>sint32</code> or <code>sint64</code>: <dfn>zigzag</dfn> encoding folds -1, 1, -2, 2 into 1, 2, 3, 4 first, so one byte covers -64 to 63. Avro does this for every integer. Field numbers 1 to 15 fit in one byte with the wire type and 16 upwards need two, so give the low ones to the fields you send most. Also, lists of numbers (not text) are "packed" in proto3: one field number, one length, then all the values. And since "not set" and "set to 0" look identical, mark a field <code>optional</code> when you need to tell them apart.</p></aside>
+  <p class="takeaway">A Protobuf record is a chain of field number, type hint and value. Names never travel, small numbers take few bytes, and anything unset is left out.</p>
+</section>
+
+<section class="bay" id="changing-the-form" hidden>
+  <header class="bay-head"><h2>Changing a numbered form</h2><p class="q">Which edits to a Protobuf schema are safe while old parcels and old readers still exist?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p>Schemas change; that's <dfn>schema evolution</dfn>. In Protobuf, the bytes identify a field only by its <b>number</b> and a hint of its type. Almost every rule follows from that one fact, so try to work the rules out yourself.</p>
+      <p>Edit the new form. The bench packs a parcel with each version, then has the <i>other</i> version open it.</p>
+    </div>
+    <div class="bench" data-lab="evolveProto"></div>
+  </div>
+  <div class="rules">
+    <h3>The rules you just found</h3>
+    <ul>
+      <li><b>Rename freely.</b> The name isn't in the bytes. (Your code does use it, and so does any JSON made from the message, so those need updating.)</li>
+      <li><b>Never change a field's number.</b> Everything already written would point at the wrong thing.</li>
+      <li><b>Add with a fresh number.</b> Old code meets a number it doesn't know, uses the type hint to work out how many bytes to jump, and carries on. New code reading old data fills in the default: empty text, 0 or false.</li>
+      <li><b>Remove, but retire the number for good.</b> Old parcels with that number are still out there. Write <code>reserved 6;</code> so nobody reuses it by accident.</li>
+      <li><b>Change types only along the approved pairs.</b> <code>int32</code> to <code>int64</code> is fine for new readers. Old readers cut a big value down to 32 bits and say nothing.</li>
+    </ul>
+  </div>
+  <div class="note-row" data-extra="How an old reader skips a field, byte by byte">
+    <h3>How old code steps over a stranger</h3>
+    <p>Say the new form adds <code>customs</code> as number 7 and a parcel carries "0902 tea". An old reader arrives at the byte <code>3a</code>: field 7, length first. Its form has no field 7. The next byte is <code>08</code>, so it jumps eight bytes and lands exactly on the start of the next field.</p>
+    <p>It should also <b>keep</b> those raw bytes, so that they're still there if it writes the record back. Bay 10 shows what happens when it doesn't.</p>
+    <p>Removing a field is the same story in a mirror. Now the <b>new</b> code meets a number it no longer knows and skips it, and the <b>old</b> code finds nothing and uses its default.</p>
+  </div>
+  <aside class="wire" data-extra="Current Protobuf details"><h4>Telegram: beyond the chapter</h4><p>Early proto3 releases threw unknown fields away; version 3.5 went back to keeping them. Converting a message to JSON on the way through still loses them. In CI, a tool such as <code>buf breaking</code> compares the new schema with the old and fails the build on edits like the ones above. Newer schema files may start with <code>edition = "2023"</code> instead of <code>syntax</code>; the numbering rules are the same.</p></aside>
+  <p class="takeaway">In Protobuf the number is the field. New field, new number. Dead field, dead number. Names are only for people.</p>
+</section>
+
+<section class="bay" id="two-forms" hidden>
+  <header class="bay-head"><h2>Avro reads with two forms</h2><p class="q">If the bytes hold no names, no numbers and no types, how can anyone read them at all?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p><b>Apache Avro</b> started in 2009 for Hadoop, a system for processing very large files on many machines, where Protobuf was an awkward fit. Its schema has names and types but no field numbers. Like Protobuf's, it doesn't do validation rules.</p>
+      <pre class="form"><code>record Parcel {
+  long id;
+  string recipient;
+  int grams;
+  boolean fragile;
+  array&lt;string&gt; contents;
+  union { null, string } note = null;
+}</code></pre>
+      <details class="plain"><summary>The same form as JSON, for machines</summary><pre class="form"><code>{"type": "record", "name": "Parcel",
+ "fields": [
+  {"name": "id", "type": "long"},
+  {"name": "recipient", "type": "string"},
+  {"name": "grams", "type": "int"},
+  {"name": "fragile", "type": "boolean"},
+  {"name": "contents", "type":
+    {"type": "array", "items": "string"}},
+  {"name": "note", "type":
+    ["null", "string"], "default": null}
+ ]}</code></pre></details>
+      <p>The bytes are just the values, glued together in schema order. Nothing marks where a field starts or whether a byte is text or number. That usually makes Avro the smallest of the lot. (A record full of empty fields is the exception: Protobuf skips those, while Avro writes at least a byte for nearly every one.) It also means you need <b>the exact schema it was written with</b> to read it.</p>
+    </div>
+    <div class="bench" data-lab="misread"></div>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>The writer's form and the reader's form</h3>
+      <p>So an Avro reader holds two schemas. The <dfn>writer's schema</dfn> is the one the data was packed with. The <dfn>reader's schema</dfn> is the one your code expects. Avro unpacks with the first and translates into the second. This is <dfn>schema resolution</dfn>, and it goes <b>by field name</b>.</p>
+      <p>Compare Protobuf. Its reader needs only its own form, because every value arrives with a number attached. Avro took the numbers out, so the writer's form has to supply what the bytes don't say.</p>
+      <p>Do it by hand. Draw a line from each writer's field to where it should end up; a pen is ideal.</p>
+    </div>
+    <div class="bench" data-lab="connect"></div>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Now change the form</h3>
+      <p>The two directions become a question about whose form is newer. <b>Backward</b>: the reader's is newer than the writer's. <b>Forward</b>: the writer's is newer than the reader's. Try to collect all four outcomes.</p>
+    </div>
+    <div class="bench" data-lab="evolveAvro"></div>
+  </div>
+  <div class="rules">
+    <h3>The rules you just found</h3>
+    <ul>
+      <li><b>Add or remove only fields that have a default.</b> Whoever finds a gap has to fill it with something. Add a field with no default and the gap is in old records, so new readers fail (backward). Remove one and the gap is in new records, so old readers fail (forward).</li>
+      <li><b>Order doesn't matter.</b> Fields are matched by name.</li>
+      <li><b>Renaming needs an alias</b> in the reader's schema, listing the old name. New readers then understand old data. Old readers have no such alias, so it's backward only.</li>
+      <li><b>Null must be asked for.</b> A field can only be empty if its type is a <dfn>union</dfn> that includes null, such as <code>union { null, string }</code>. To make null the default, list it first. A little wordy, and it means nobody is surprised by a null.</li>
+      <li><b>Adding a branch to a union is backward only.</b> Old readers have nowhere to put the new kind of value.</li>
+      <li><b>Types may change if Avro can convert</b>, for example <code>int</code> to <code>long</code>, but not back.</li>
+    </ul>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>Two details for people who run this at work. Since version 1.12 the Avro specification lets a union's default match any of its branches, not only the first. Older libraries still insist on the first, so <code>null</code> first is the habit to keep. And an old reader handed a union with a new branch fails only when a value of the <b>new kind</b> turns up. A registry set to check forward compatibility objects straight away, which is kinder than finding out from the first null.</p></aside>
+  <p class="takeaway">Avro drops names, numbers and types from the bytes, so reading needs the writer's schema as well as your own. Fields match by name, and defaults are what make adding and removing them safe.</p>
+</section>
+
+<section class="bay" id="which-form" hidden>
+  <header class="bay-head"><h2>Which form packed this?</h2><p class="q">Avro needs the writer's schema for every record. So how does the reader get it without paying for it each time?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p>The schema is usually far bigger than one record. Staple it to every parcel and you've thrown away all the space you saved. What works depends on where the data is going.</p>
+    </div>
+    <div class="bench" data-lab="postage"></div>
+  </div>
+  <div class="ledger">
+    <h3>Three good answers</h3>
+    <dl>
+      <div><dt>Records on their own: a short ID in front</dt><dd>Rows in a table and messages on a queue come from different eras, so each has to say which form packed it. A few bytes are enough if every version is kept in a <dfn>schema registry</dfn>, a small service or table that hands out the schema for an ID. A reader that meets ID 7 for the first time asks what 7 looks like. After that it knows, so a million parcels cost one question. If you use Kafka (a message system, bay 15) with Avro, you'll most likely have such a registry next to it.</dd></div>
+      <div><dt>A live connection: settle it in the greeting</dt><dd>Two programs that are both present can simply agree. They exchange schemas when the connection opens, and every record after that travels bare. Avro's own RPC protocol works this way.</dd></div>
+      <div><dt>A file: print it on the first page</dt><dd>An export has one writer and one schema, so the schema goes at the top and a million bare rows follow. Its share of each row rounds to nothing. Avro calls this an <dfn>object container file</dfn>.</dd></div>
+    </dl>
+  </div>
+  <div class="note-row">
+    <h3>A registry earns its keep anyway</h3>
+    <p>Even if you don't need one for decoding, it documents every version you ever used, and it can refuse an incompatible change <b>before</b> it's deployed.</p>
+    <p>The version can be a plain counter, which is easy for people to talk about, or a hash of the schema, which any program can work out for itself without asking who's next.</p>
+  </div>
+  <div class="pair">
+    <div class="say flow">
+      <h3>Forms that write themselves</h3>
+      <p>The office copies its database to the archive every night, and nobody has time to look after forms. With Avro nobody has to. The export reads the column names off the table and writes the form itself. On Tuesday somebody adds a column, and Tuesday night's form simply has one more field. Readers with an older form still find their fields, because the names still match (and a dropped column does no harm as long as the reader has a default for it).</p>
+      <p>Protobuf needs a number for each column, and somebody has to hand those out carefully. Try letting a script do it.</p>
+    </div>
+    <div class="bench" data-lab="exporter"></div>
+  </div>
+  <div class="ledger">
+    <h3>What a schema buys you, whichever format you pick</h3>
+    <dl>
+      <div><dt>Bad changes stopped before release</dt><dd>With every past version on file, a machine can compare the next one against them and say which direction would break. No data has to be written to find out.</dd></div>
+      <div><dt>Slips caught while you type</dt><dd>Classes are generated from the schema, so in a statically typed language a wrong field name or type is a compiler error, not a surprise at night.</dd></div>
+      <div><dt>Documentation that can't go stale</dt><dd>If the schema is wrong, decoding fails and somebody fixes it. Nothing fails when a wiki page is wrong.</dd></div>
+      <div><dt>Smaller data</dt><dd>The names stay at home. That is something binary JSON can't do.</dd></div>
+      <div><dt>Little to learn</dt><dd>Protobuf and Avro have no regular expressions or number ranges, unlike XML Schema and JSON Schema. That also makes them easy to implement, which is why so many languages support them.</dd></div>
+      <div><dt>Flexibility close to schemaless JSON</dt><dd>Records of many ages can sit together as they do in a document store, but with firmer guarantees and better tools. Do keep the number of live versions small. Each one is something to think about at 3 a.m.</dd></div>
+    </dl>
+  </div>
+  <div class="note-row">
+    <h3>None of this is new</h3>
+    <p><b>ASN.1</b> was standardised in 1984 and also uses tag numbers. Its binary form, <b>DER</b>, is what the certificate behind every HTTPS site (X.509) is written in. Decades of additions have made it hard to learn and hard to look things up in, so know the name and pick something else for new work. Your database has a private format of its own, too: the wire protocol that its <b>ODBC or JDBC driver</b> decodes into objects for you.</p>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>On Kafka with Confluent's registry, each message normally starts with a zero byte and a four-byte schema ID. The registry's default check is <b>BACKWARD</b>, which suits upgrading consumers first; <b>FULL</b> demands both directions. Avro itself also defines a single-record header: two marker bytes and an eight-byte fingerprint of the schema.</p></aside>
+  <p class="takeaway">Send the schema once per file, once per connection, or as a small version number per record. Keep every version in a registry and let it veto bad changes. Avro suits schemas made by machines, because nobody has to manage numbers.</p>
+</section>
+
+<section class="bay" id="shelves" hidden>
+  <header class="bay-head"><h2>The shelf remembers everything</h2><p class="q">You replaced all the servers in five minutes. How old is the data they're reading?</p></header>
+  <div class="ledger">
+    <h3>Saving is posting a parcel to a later reader</h3>
+    <dl>
+      <div><dt>The reader is you, next year</dt><dd>Suppose only one program ever touches this database. The one that reads a row is still a later version of the one that wrote it. So you need <b>backward</b> compatibility, or next year's release can't open this year's rows.</dd></div>
+      <div><dt>The reader is somebody else, right now</dt><dd>Usually several programs share a database: other services, or other copies of yours in the middle of a rolling upgrade. New code writes a row and a moment later old code reads it. So you often need <b>forward</b> compatibility as well.</dd></div>
+    </dl>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>The field that vanished</h3>
+      <p>Here is a nasty one, because nothing crashes. New code saves a record with a field that old code has never heard of. Old code opens it, changes something else, and saves.</p>
+    </div>
+    <div class="bench" data-lab="lostField"></div>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Data outlives code</h3>
+      <p>Deploy after lunch, and by dinner the old code is gone. The rows don't know that. One that was saved by your very first release keeps its first-release encoding until something writes it again, and for most rows nothing ever does. Hence the saying: <b>data outlives code</b>.</p>
+      <p>You could convert the lot in one go, a full <dfn>migration</dfn>. On a big table that means hours of extra load, so databases look for ways to be lazy. Adding an empty column usually changes <b>only the table's description</b>: no row is touched, and null appears in the gap when an old one is read. Storage engines of the log-structured kind (<dfn>LSM trees</dfn>) copy old files into new ones all day anyway, a chore called <dfn>compaction</dfn>, so they can switch rows to the newest format as they pass.</p>
+    </div>
+    <div class="bench" data-lab="ages"></div>
+  </div>
+  <div class="duo">
+  <div class="note-row">
+    <h3>What the shelf can't do for you</h3>
+    <p>Filling gaps makes a pile of mixed versions look like one tidy table, as long as fields only come and go. It can't help when the <b>shape</b> changes. One phone number has to become a list, say, or the address needs a table of its own, and no default can invent that. Somebody has to write code that converts the rows, and while it runs, old and new code both want to use them. There's no automatic way yet to keep both directions safe throughout. Researchers are working on one.</p>
+  </div>
+  <div class="note-row" data-extra="Backups and warehouse exports">
+    <h3>The archive copy</h3>
+    <p>An export is a chance to tidy up. The job reads every row and writes every row, so let it write <b>one format, the newest</b>, and spare its readers the history. Nobody edits an export afterwards, so an Avro container file, written once from top to bottom, fits well. If it's headed for a data warehouse where analysts will query it, a <dfn>column-oriented</dfn> format such as <b>Parquet</b> is better: it stores each column together, so a query reads only the columns it needs.</p>
+  </div>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>The working recipe for changes of shape is <dfn>expand and contract</dfn>. Add the new column. Write to both. Copy old rows across in small batches. Switch reads. Then stop writing the old column, and drop it last. Every step can be deployed and undone alone. And in PostgreSQL 11 or later, adding a column with a constant default doesn't rewrite the table either; a default that differs per row, such as a random UUID, still does.</p></aside>
+  <p class="takeaway">Code is replaced in minutes, data stays for years. Expect every version you ever wrote to still be on the shelf, and make sure code that edits a record keeps the parts it doesn't understand.</p>
+</section>
+
+<section class="bay" id="calling" hidden>
+  <header class="bay-head"><h2>Calling another office</h2><p class="q">The request timed out. Did the customer get charged?</p></header>
+  <div class="pair">
+    <div class="say">
+      <h3>A remote call only looks like a function call</h3>
+      <p>In code, <code>charge(card, 12.50)</code> looks the same whether it runs here or three data centres away. Making them look alike is called <dfn>location transparency</dfn>, and it's the promise of <dfn>remote procedure calls</dfn> (RPC), an idea from the 1970s. The trouble is that they aren't alike.</p>
+      <p>Your program is the <b>client</b>, the postage office across the network is the <b>server</b>. Post some charges and watch what each side believes.</p>
+    </div>
+    <div class="bench" data-lab="calls"></div>
+  </div>
+  <div class="ledger">
+    <h3>Four things a local call never asks of you</h3>
+    <dl>
+      <div><dt>To live with not knowing</dt><dd>A function in your own process returns, throws or hangs. Over a network there's one more ending: <b>silence</b>. You stopped waiting, and from your side a lost request, a slow server and a lost reply look exactly alike. Your code can be perfect and it still happens.</dd></div>
+      <div><dt>To make repeats harmless</dt><dd>Things get lost on ordinary days, so retrying is normal. But if it was the reply that went missing, the retry does the work again. What you want is <dfn>idempotence</dfn>: doing it twice leaves the same result as doing it once. The usual way is a unique key for each operation. The server remembers the keys it has handled, and answers a repeat with the first result.</dd></div>
+      <div><dt>To decide how long to wait</dt><dd>The same call can take half a millisecond at breakfast and eight seconds at noon, because somebody else's traffic is in the way. A local function takes about as long as it took yesterday. So a remote call needs a time limit, and a plan for when it runs out.</dd></div>
+      <div><dt>To pack a copy</dt><dd>Locally you can hand over a reference to a huge object for nothing, and both sides look at the same one. Remotely the whole thing becomes bytes, and the receiver works on a <b>copy</b>, so changes on one side don't reach the other. If the two programs are in different languages, the types may not even match: remember whole numbers above 2<sup>53</sup> arriving in JavaScript.</dd></div>
+    </dl>
+  </div>
+  <div class="pair even" data-extra="The older RPC systems and why they faded">
+    <div class="say">
+      <h3>People keep trying anyway</h3>
+      <p>The idea is so attractive that every decade or so somebody builds it again. The table lists the big attempts and where each ran aground.</p>
+      <p>Part of the appeal of <b>REST</b>, the style most HTTP APIs follow, is that it doesn't pretend. Fetching or changing something over a network is its own kind of action, with status codes, timeouts and caches in plain view.</p>
+    </div>
+    <div class="slab"><h3>Remote calls through the years</h3>
+      <table><thead><tr><th>System</th><th>Who could join in</th><th>Where it stuck</th></tr></thead><tbody>
+        <tr><th>Java RMI, Enterprise JavaBeans</th><td>Java programs</td><td>A client in any other language was left outside</td></tr>
+        <tr><th>DCOM</th><td>Microsoft platforms</td><td>The same wall in another place</td></tr>
+        <tr><th>CORBA</th><td>Any language, on paper</td><td>A huge specification with no answer for mixed versions</td></tr>
+        <tr><th>SOAP and the <span class="nw">WS-*</span> standards</th><td>Any vendor, through XML</td><td>So many add-on standards that tools often disagreed about them</td></tr></tbody></table></div>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p><b>gRPC</b> kept the name and dropped the pretence. A call can carry a <dfn>deadline</dfn>, and running past it is an ordinary status your code is expected to handle. Its documentation warns that you may get that status even though the server finished the work. Set a deadline on every call: without one, a client can wait for a very long time.</p></aside>
+  <p class="takeaway">A timeout means "I don't know". A remote call can be lost, slow or carried out twice, so set a time limit, make the operation safe to repeat, and only then retry.</p>
+</section>
+
+<section class="bay" id="contracts" hidden>
+  <header class="bay-head"><h2>Contracts between offices</h2><p class="q">You want to change your API this afternoon. Who do you have to ask?</p></header>
+  <div class="note-row">
+    <h3>A service is a counter, not a warehouse</h3>
+    <p>A <dfn>service</dfn> is a program that offers an API over the network, and <b>clients</b> are the programs that call it. Compare it with a database. A database lets you into the warehouse: you can ask nearly anything. A service has a counter with a few windows, and you can only do what its business logic allows.</p>
+    <p>The restriction is the point. Nobody outside knows how the shelves are arranged, so the team that owns them can rearrange them, move to another database or rewrite the lot. In a <b>microservices</b> setup each service has one owning team that releases whenever it likes. The answer to the question above is meant to be "nobody", and that only works if old and new versions of clients and servers understand each other.</p>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Servers go first</h3>
+      <p>With a database, anybody may be first to use a new format. With services you can usually pick the order: upgrade <b>all servers, then the clients</b>. A new client never meets an old server, so one awkward combination is gone. Set the versions and see which way each leg must be compatible.</p>
+      <p>What counts as a safe change depends on the format underneath. A gRPC API follows the Protobuf rules from bay 7, and Avro RPC follows those from bay 8. A typical REST API speaks JSON on both legs, with some values in the URL or a form, and nothing enforces any rules there. A simple convention does the job: <b>demand nothing new</b> (an added request parameter stays optional) and <b>take nothing away</b> (a response may gain fields but not lose them).</p>
+    </div>
+    <div class="bench" data-lab="legs"></div>
+  </div>
+  <div class="ledger" data-extra="Where web services turn up, and what REST means">
+    <h3>Who is at the other end?</h3>
+    <dl>
+      <div><dt>Another team in your company</dt><dd>One of your services calls another, often inside a private network. Both ends are yours, so in theory you could upgrade them on the same day.</dd></div>
+      <div><dt>Your own users</dt><dd>A phone app, or JavaScript in a browser, calls your backend over the public internet. You wrote the client, but its owner decides when to update it.</dd></div>
+      <div><dt>Another company</dt><dd>Your backend asks a card processor to take a payment, or a login goes through OAuth. The other side changes when it likes, and so do you.</dd></div>
+    </dl>
+    <div class="note-row">
+    <p>All three usually travel over HTTP, which makes them <dfn>web services</dfn>. The web itself is the oldest case: any browser can open nearly any site, because everyone follows the same published standards for addresses, requests and pages. Your own API has no such worldwide agreement behind it, so its clients and servers have to settle the details between themselves.</p>
+    <p>The favourite style is <dfn>REST</dfn>, which uses HTTP for what it already offers and not just as a pipe. Each thing has its own URL. <code>GET</code> reads it, and the answer can be cached. Headers say who is asking and which format they'd like. An API that works this way is called RESTful, and it usually returns plain JSON.</p>
+    </div>
+  </div>
+  <div class="stack-row" data-extra="Writing an API down in OpenAPI or gRPC">
+    <div class="note-row">
+      <h3>Put the contract in a file</h3>
+      <p>A caller has to know which address to call, what to send and what comes back. You could explain it in a chat message. Better is a definition that tools can read. <b>OpenAPI</b> (once called Swagger) describes JSON APIs in YAML or JSON. <b>gRPC</b> uses the same Protobuf language you met in bay 6. Here is one small question, "where is my parcel?", in both.</p>
+      <p>It can start from either end. With <b>FastAPI</b> you write the code and the definition is generated. With <b>gRPC</b> you write the definition and a code skeleton is generated. From there, tools can produce client libraries in many languages, documentation, a page for trying calls, and a check that your change is compatible. Such a <dfn>service framework</dfn> also does the chores that are the same for every service: matching a URL to a function, checking who is calling, counting requests. What's left for you is what happens to the parcel.</p>
+    </div>
+    <div class="twoforms">
+      <div><h4>OpenAPI</h4><pre class="form"><code>openapi: 3.1.0
+info:
+  title: Parcel desk
+  version: 1.4.0
+paths:
+  /parcels/{id}:
+    get:
+      summary: Where is my parcel?
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Last seen here
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  office: {type: string}
+                  day: {type: string}</code></pre></div>
+      <div><h4>gRPC</h4><pre class="form"><code>syntax = "proto3";
+
+service ParcelDesk {
+  // Where is my parcel?
+  rpc Locate(LocateRequest)
+      returns (LocateReply);
+}
+
+message LocateRequest {
+  string id = 1;
+}
+
+message LocateReply {
+  string office = 1;
+  string day    = 2;
+}</code></pre></div>
+    </div>
+  </div>
+  <div class="pair" data-extra="Versioning an API when you can't make clients upgrade">
+    <div class="say">
+      <h3>When clients won't move</h3>
+      <p>Your partner's developer has left, their integration still works, and nobody there will touch it. That's normal, and it means an old version of your API may be in use for years. When a change really can't be made compatible, most providers keep the old version running next to the new one. A client then has to say which it wants, and every provider has its own way. The three usual ones are on the bench.</p>
+    </div>
+    <div class="bench" data-lab="versions"></div>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>When you retire an API version, say so in the protocol. The <code>Deprecation</code> header (RFC 9745, 2025) says a resource is on its way out, and <code>Sunset</code> (RFC 8594) says when it stops working. Log which API keys still call it, and write to those people.</p></aside>
+  <p class="takeaway">Compatible contracts are what let teams release without asking each other. Upgrade servers first; then requests must be backward compatible and responses forward compatible. When the callers aren't yours, plan to support them for years.</p>
+</section>
+
+<section class="bay" id="doors" hidden>
+  <header class="bay-head"><h2>Finding an open door</h2><p class="q">Servers come and go all day. How does a client know which address to call right now?</p></header>
+  <div class="note-row">
+    <p>To call a service you need its address; working that out is <dfn>service discovery</dfn>. To survive a dead machine and carry more traffic, you run several copies and spread requests over them, which is <dfn>load balancing</dfn>.</p>
+    <p>The two are nearly always solved together. Here are five ways, all facing the same bad day.</p>
+  </div>
+  <div class="bench wide" data-lab="doors"></div>
+  <div class="ledger">
+    <h3>The five, in plain words</h3>
+    <dl>
+      <div><dt>A fixed address in the config</dt><dd>The simplest there is. If the server dies, moves or drowns in traffic, a person has to change the config.</dd></div>
+      <div><dt>DNS</dt><dd>The service's name leads to several IP addresses, and the client's network layer picks one. It's already everywhere and costs nothing extra. Its weakness is memory: every cache on the way holds on to an answer for a while, because names weren't expected to move several times a day. So a server that closed a minute ago goes on getting callers.</dd></div>
+      <div><dt>A load balancer in the middle</dt><dd>Clients know one address. The balancer passes each connection to a server that works, and stops using one that fails. It may be a dedicated <b>hardware</b> appliance in the data centre, or <b>software</b> such as <b>NGINX</b> or <b>HAProxy</b> on an ordinary machine.</dd></div>
+      <div><dt>A service registry</dt><dd>A central list, kept in something like <b>etcd</b> or <b>ZooKeeper</b>. Each server signs in with its host and port, plus details such as its data centre or which slice of the data it holds, then sends a regular <dfn>heartbeat</dfn>. Silence gets it struck off. Clients ask the registry, connect directly, and can use those details to choose well.</dd></div>
+      <div><dt>A service mesh</dt><dd>Balancer and registry combined, placed next to every program as a small helper process, a <dfn>sidecar</dfn>, or as a library inside it. Your app talks only to its own sidecar, which talks to the sidecar at the other end. All traffic passes through them, so they can encrypt it (TLS), and can report who calls whom, what fails and how much flows. <b>Istio</b> and <b>Linkerd</b> are the well-known ones. It's powerful, and it's a lot to run.</dd></div>
+    </dl>
+  </div>
+  <div class="slab roomy"><h3>Which one do you need?</h3>
+    <table><thead><tr><th>Your situation</th><th>Start with</th></tr></thead><tbody>
+      <tr><th>A few services that rarely move</th><td>A software load balancer. For most small setups this is the right answer.</td></tr>
+      <tr><th>Containers starting and stopping all day, as on <b>Kubernetes</b></th><td>Service discovery, and perhaps a mesh once you want encryption and insight everywhere.</td></tr>
+      <tr><th>A database or a message system</th><td>Usually whatever the product itself offers. Its nodes aren't interchangeable, so a general balancer can knock on the wrong one.</td></tr></tbody></table></div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>gRPC keeps one long HTTP/2 connection open and sends many requests down it. A balancer that only chooses per <b>connection</b> will pin all of them to one server. Use one that understands HTTP/2 and balances per request, or let clients balance for themselves.</p><p>The mesh lane on the bench also tries a second server when the first door is shut. Real meshes offer that as a setting. It's harmless when the call never got in, but after a timeout it needs the unique key from bay 11. And sidecars are no longer the only way: since late 2024, Istio also has a stable <dfn>ambient mode</dfn> that shares one helper per machine.</p></aside>
+  <p class="takeaway">Something has to notice that a server is gone and stop sending it work. The methods differ mainly in how fast they notice and how much machinery you run to get that.</p>
+</section>
+
+<section class="bay" id="half-done" hidden>
+  <header class="bay-head"><h2>Finishing what was half done</h2><p class="q">The process died after charging the card and before booking the van. What should happen when it restarts?</p></header>
+  <div class="note-row">
+    <p>Sending one parcel takes several services: reserve a slot, charge the card, book transport, print a label. Steps chained like that make a <dfn>workflow</dfn>. One step on its own is called a <dfn>task</dfn>, an activity in Temporal, or a durable function elsewhere. You can't wrap the steps in one database transaction, because they live in different systems, some of them belonging to other companies.</p>
+    <p>A <dfn>workflow engine</dfn> runs it for you. The steps form a graph: some wait for others, some can go side by side. You describe it in ordinary code, in a small language made for the purpose, or as a diagram. The engine's <b>orchestrator</b> decides what runs when and on which machine, how many may run at once, and what to do on failure. Its <b>executors</b> do the work. A run may be started by a schedule, by another service, or by a person.</p>
+  </div>
+  <div class="pair">
+    <div class="say">
+      <h3>Write it down, then carry on</h3>
+      <p>Engines such as <b>Temporal</b> and <b>Restate</b> offer <dfn>durable execution</dfn>. Each result is saved to a journal on disk. After a crash your code starts again <b>from the top</b>, but any step already in the journal isn't done again: the engine hands back the saved result and your code never knows the difference.</p>
+      <p>Databases survive power cuts with the same trick: they note a change in a log on disk before making it, which is called a <dfn>write-ahead log</dfn>. Here the promise is <dfn>exactly-once</dfn> execution. However often the process dies, each step counts one time. There's a condition attached, and the bench will show it to you.</p>
+      <pre class="form"><code>workflow sendParcel(order) {
+  step(reserveSlot, order)
+  step(chargeCard, order,
+       { id: order.id + "/charge" })
+
+  // the engine's own clock
+  if (engine.now() &lt; "17:00")
+    step(bookPlane, order)
+  else
+    step(bookLorry, order)
+
+  step(printLabel, order)
+}</code></pre>
+      <p>That's a sketch, not one product's syntax. It reads like an ordinary function; the only sign of the engine is <code>step(...)</code>, which checks the journal before it does anything.</p>
+      <p>It works in half steps here, so you can crash at the worst moment.</p>
+    </div>
+    <div class="bench" data-lab="engine"></div>
+  </div>
+  <div class="rules">
+    <h3>What durable execution asks of you</h3>
+    <ul>
+      <li><b>Same input, same path.</b> The code must be <dfn>deterministic</dfn>. Reading the clock or a random number gives a different answer on replay, so use the engine's own versions, which are recorded. Some engines ship a checker that looks for slips, such as Temporal's workflowcheck.</li>
+      <li><b>Leave running code alone.</b> The journal is matched to your code step by step. Swap two lines while a run is in flight and they no longer line up. Deploy changed code as a <b>new version alongside</b>: old runs finish on the old code, new runs start on the new.</li>
+      <li><b>A name for every outside request.</b> A crash between "charged" and "written down" means the call is made again. This is the condition on exactly-once: send a unique ID, and use services that recognise a repeat.</li>
+    </ul>
+  </div>
+  <div class="ledger">
+    <h3>Not every workflow engine does this</h3>
+    <dl>
+      <div><dt>For durable execution: Temporal, Restate</dt><dd>You write ordinary code, and the engine makes it survive crashes.</dd></div>
+      <div><dt>For data pipelines: Airflow, Dagster, Prefect</dt><dd>They schedule and order the jobs that move and transform data, and plug into many data systems.</dd></div>
+      <div><dt>For drawn processes: Camunda, Orkes</dt><dd>Steps are laid out as a diagram, often in a standard notation called <b>BPMN</b>, so people who don't code can read and change them. An older XML relative is <b>BPEL</b>.</dd></div>
+    </dl>
+  </div>
+  <aside class="wire"><h4>Telegram: beyond the chapter</h4><p>Temporal now does the "old runs on old code" part for you: with Worker Versioning, a run can be pinned to the version it began on. And when a step can't be repeated or undone by a key, give it an opposite step (refund the card, release the slot) and run those in reverse if a later step fails for good. That pattern is called a <dfn>saga</dfn>.</p></aside>
+  <p class="takeaway">A durable engine writes down each result and replays past them after a crash. In return your code must take the same path every time, and outside services must recognise a repeated request.</p>
+</section>
+
+<section class="bay" id="messages" hidden>
+  <header class="bay-head"><h2>Leave a message</h2><p class="q">What changes when the sender doesn't wait for the receiver?</p></header>
+  <div class="pair">
+    <div class="say">
+      <p>Instead of calling a service, you can leave an <dfn>event</dfn>, or message, with a <dfn>message broker</dfn>. The broker stores it and passes it on. The sender usually doesn't wait: it's <dfn>asynchronous</dfn>.</p>
+      <p>A <b>queue</b> gives each message to one of its consumers. A <b>topic</b> gives every subscriber a copy. Knock a consumer over and compare.</p>
+    </div>
+    <div class="bench" data-lab="broker"></div>
+  </div>
+  <div class="rules">
+    <h3>What the broker in the middle gives you</h3>
+    <ul>
+      <li><b>The two sides don't have to be awake together.</b> Messages wait while a consumer is down or swamped, and one whose consumer died half way is handed out again.</li>
+      <li><b>The sender needs no address book.</b> It knows the broker and nothing else, so there's no service discovery to do for each receiver.</li>
+      <li><b>A new listener costs the sender nothing.</b> Point a fraud check at the orders topic next month: the same message reaches one more subscriber, and the ordering code never hears about it.</li>
+    </ul>
+    <p>Need an answer? The receiver can reply on a second channel, and the sender can wait on that. Then you have a call again, made of messages, and with it the question of what to do when no reply comes.</p>
+  </div>
+  <div class="slab roomy"><h3>Call, queue or topic</h3>
+    <table class="formats three"><thead><tr><td></td><th>Direct call</th><th>Queue</th><th>Topic</th></tr></thead><tbody>
+      <tr><th>Who gets it</th><td data-l="Direct call">The one you called</td><td data-l="Queue">One of the workers</td><td data-l="Topic">Every subscriber</td></tr>
+      <tr><th>Receiver is down</th><td data-l="Direct call">You get an error or silence</td><td data-l="Queue">It waits</td><td data-l="Topic">It waits, for each subscriber separately, if the topic stores messages</td></tr>
+      <tr><th>You know the result</th><td data-l="Direct call">Yes, if a reply comes</td><td data-l="Queue">No</td><td data-l="Topic">No</td></tr>
+      <tr><th>Good for</th><td data-l="Direct call">"I need the answer now"</td><td data-l="Queue">Sharing out jobs</td><td data-l="Topic">Announcing that something happened</td></tr></tbody></table></div>
+  <div class="note-row">
+    <h3>The broker carries bytes and doesn't look inside</h3>
+    <p>It's a carrier that never opens a parcel. Put JSON in one message and Avro in the next, and it won't object, which also means it won't protect you. Teams usually settle on one format, keep its versions in a <b>schema registry</b> (bay 9), and let the registry turn down a version that wouldn't fit the earlier ones. To write down which channels exist and what travels on them, there's <b>AsyncAPI</b>, the messaging counterpart of OpenAPI.</p>
+    <p>There's no "servers first" here. Producers and consumers upgrade in any order, and a message may wait for days, so plan for both directions. If you read from one topic and publish to another, mind the trap from bay 10: pass along the fields you don't recognise.</p>
+  </div>
+  <div class="note-row">
+    <h3>How long does a message live?</h3>
+    <p>Ask two things of any broker. <b>Does a message survive a restart?</b> Often yes, because it's written to disk, but check: some brokers and settings keep messages only in memory. <b>What happens once it's been read?</b> A typical queue forgets it. A log-style broker such as Kafka keeps it for a set time, read or unread, or for ever if you ask.</p>
+    <p>For ever matters when the log of events <i>is</i> your record of what happened, a design called <dfn>event sourcing</dfn>. A consumer written in three years will start from the very first event, so every format you ever published has to stay readable, just like old rows.</p>
+  </div>
+  <div class="ledger" data-extra="Which brokers are out there">
+    <h3>Names you'll hear</h3>
+    <dl>
+      <div><dt>In a new project</dt><dd><b>RabbitMQ</b> if you want a queue of jobs, <b>Kafka</b> if you want to keep the messages and read them again. NATS is a small, quick one.</dd></div>
+      <div><dt>If you'd rather not run it</dt><dd>Your cloud rents one out, by the message or by the hour. On Amazon it's called SQS or Kinesis, on Google Pub/Sub.</dd></div>
+      <div><dt>In a bank or an airline</dt><dd>Expect something older that has worked for twenty years, often from IBM or TIBCO.</dd></div>
+    </dl>
+  </div>
+  <div class="pair" data-extra="Actors: messages as a way to write programs">
+    <div class="say">
+      <h3>Actors: messages all the way down</h3>
+      <p>Threads that share data need locks, and locks go wrong. An <dfn>actor</dfn> avoids the problem. It's a small object, often one per customer or per shelf, whose data nobody else can touch. Others write to its mailbox, and it works through the letters <b>one at a time</b>. A letter may get lost, and actor code is written with that in mind.</p>
+      <p><b>Akka</b>, <b>Orleans</b> and <b>Erlang/OTP</b> can spread actors over many machines. A message to a neighbour stays in memory; one to another machine is encoded, sent and decoded without the sender noticing. That's location transparency again, and it does less harm here than in RPC, because the code never took delivery for granted. Versions still mix during a rolling upgrade, though, so pick an encoding that can evolve.</p>
+    </div>
+    <div class="bench" data-lab="actors"></div>
+  </div>
+  <p class="takeaway">A broker decouples sender and receiver in time and in knowledge. It moves bytes and doesn't care about versions, so compatibility is still your job, helped by a registry.</p>
+</section>
+
+<section class="bay" id="night-shift" hidden>
+  <header class="bay-head"><h2>Night shift</h2><p class="q">Eight change requests, one fleet, no downtime. Can you keep every parcel readable until morning?</p></header>
+  <div class="note-row">
+    <p>You run the office tonight. For each request, choose <b>how</b> to make the change. The upgrade then rolls through the clerks, one at a time.</p>
+    <p>Old and new code really do read each other's parcels, using the same encoders as the benches. <b>The archive shelf stays with you all night</b>, so an early shortcut can bite later.</p>
+  </div>
+  <div class="bench wide" data-lab="shift"></div>
+  <p class="takeaway">Compatibility isn't a property of a format. It's a habit: before each change, ask who still has the old code, where the old data is, and what each will do when it meets the new.</p>
+</section>
+
+<section class="bay card-bay" id="desk-card" hidden>
+  <header class="bay-head"><h2>Desk card</h2><p class="q">The whole chapter's ground in two minutes. Come back to this one.</p></header>
+  <div class="card-grid">
+    <section class="slab"><h3>Two directions</h3>
+      <p><b>Backward</b>: new code reads old data. <b>Forward</b>: old code reads new data.</p>
+      <table><thead><tr><th>Where</th><th>What you need</th></tr></thead><tbody>
+        <tr><th>Database</th><td>Backward always, forward during rolling upgrades and with several apps</td></tr>
+        <tr><th>API, servers upgraded first</th><td>Requests backward, responses forward</td></tr>
+        <tr><th>Messages and actors</th><td>Both; either side may upgrade first</td></tr>
+        <tr><th>Workflow journal</th><td>Old runs stay on old code</td></tr></tbody></table></section>
+    <section class="slab"><h3>Safe schema changes</h3>
+      <table><thead><tr><th>Change</th><th>Protobuf</th><th>Avro</th></tr></thead><tbody>
+        <tr><th>Add a field</th><td>Both, with a new number</td><td>Both, with a default</td></tr>
+        <tr><th>Remove a field</th><td>Both, reserve the number</td><td>Both, if it had a default</td></tr>
+        <tr><th>Rename</th><td>Both, in the binary form</td><td>Backward only, with an alias</td></tr>
+        <tr><th>Reorder</th><td>Both</td><td>Both</td></tr>
+        <tr><th>32 to 64-bit integer</th><td>Backward; old readers truncate</td><td>Backward only</td></tr>
+        <tr><th>Allow null</th><td>Not applicable</td><td>Backward only</td></tr></tbody></table>
+      <p><b>JSON</b>: add optional request fields and new response fields, and take nothing away. A closed JSON Schema refuses both.</p></section>
+    <section class="slab wide"><h3>The formats</h3>
+      <div class="scroll"><table class="formats"><thead><tr><th>Format</th><th>In the bytes</th><th>Schema</th><th>Matches fields by</th><th>Good for</th><th>Watch out for</th></tr></thead><tbody>
+        <tr><th>Language built-in</th><td data-l="In the bytes">Class names</td><td data-l="Schema">None</td><td data-l="Matches fields by">Class shape</td><td data-l="Good for">Short-lived private caches</td><td data-l="Watch out for">Lock-in, code execution, versions</td></tr>
+        <tr><th>JSON, XML</th><td data-l="In the bytes">Names as text</td><td data-l="Schema">Optional</td><td data-l="Matches fields by">Name</td><td data-l="Good for">Between organisations, public APIs</td><td data-l="Watch out for">Big numbers, raw bytes, size</td></tr>
+        <tr><th>CSV</th><td data-l="In the bytes">Values only</td><td data-l="Schema">None</td><td data-l="Matches fields by">Column position</td><td data-l="Good for">Flat tables for people</td><td data-l="Watch out for">Commas, line breaks, moved columns</td></tr>
+        <tr><th>MessagePack and kin</th><td data-l="In the bytes">Names, types</td><td data-l="Schema">None</td><td data-l="Matches fields by">Name</td><td data-l="Good for">JSON-shaped data, slightly smaller</td><td data-l="Watch out for">Small gain, not readable</td></tr>
+        <tr><th>Protobuf, Thrift</th><td data-l="In the bytes">Numbers, type hints</td><td data-l="Schema">Required</td><td data-l="Matches fields by">Field number</td><td data-l="Good for">gRPC, services</td><td data-l="Watch out for">Reused numbers, truncation</td></tr>
+        <tr><th>Avro</th><td data-l="In the bytes">Values only</td><td data-l="Schema">Required, writer's and reader's</td><td data-l="Matches fields by">Name</td><td data-l="Good for">Big files, Kafka, generated schemas</td><td data-l="Watch out for">Losing the writer's schema, missing defaults</td></tr></tbody></table></div></section>
+    <section class="slab"><h3>Sending data</h3>
+      <ul><li><b>Database</b>: a message to a later reader. Data outlives code. Keep unknown fields when you save.</li>
+        <li><b>REST and RPC</b>: a timeout means "don't know". Retry only what is idempotent.</li>
+        <li><b>Finding servers</b>: balancer for simple, registry for changing, mesh when you need encryption and insight everywhere. DNS goes stale.</li>
+        <li><b>Workflows</b>: journal and replay. Deterministic code, unique IDs, pinned versions.</li>
+        <li><b>Brokers</b>: queue is one of many, topic is everyone. Registry beside it.</li></ul></section>
+    <section class="slab"><h3>On Monday</h3>
+      <p class="beyond">Beyond the chapter: a list to try at work.</p>
+      <ul><li>Search your code for native object dumps (pickle and friends) that touch outside input.</li>
+        <li>Find a numeric ID in your JSON that could pass 9,007,199,254,740,991.</li>
+        <li>Look for a "load, change, save whole object" path and ask what happens to a field it doesn't know.</li>
+        <li>Add a schema compatibility check to CI for one API or topic.</li>
+        <li>Pick one retried POST and give it an idempotency key.</li></ul></section>
+    <section class="slab wide"><h3>Say it in an interview</h3>
+      <p>Answer out loud, then open it.</p>
+      <div class="drawers">
+        <details><summary>Why use Protobuf between services instead of JSON?</summary><p>Smaller messages because names stay in the schema, typed generated clients, and clear rules for changing the schema. The cost: you can't read it without tools, and browsers are happier with JSON.</p></details>
+        <details><summary>When would you pick Avro over Protobuf?</summary><p>For large files or Kafka topics with a registry, and when schemas are generated from something else, such as database tables. No numbers to manage. The reader must be able to get the writer's schema.</p></details>
+        <details><summary>How do you rename a database column without downtime?</summary><p>Don't rename. Add a new column, write both, backfill, switch reads, stop writing the old one, drop it. Each step is compatible with the version before it.</p></details>
+        <details><summary>What's wrong with treating a remote call like a local one?</summary><p>It can time out with an unknown result, be slow, and be executed twice when retried. So you need timeouts, idempotency keys and a plan for "unknown".</p></details>
+        <details><summary>Queue or topic?</summary><p>Queue when a job should be done once by any worker. Topic when several parties each need to know. Kafka's consumer groups give you both: a topic between groups, a queue within one.</p></details>
+        <details><summary>What does exactly-once really mean in a workflow engine?</summary><p>Each step's <i>result</i> is used once. The call itself may be repeated after an unlucky crash, so the other side needs a unique ID to spot the repeat.</p></details>
+      </div></section>
+  </div>
+  <div class="redeliver" id="redeliveries"></div>
+</section>
+</main>
+
+<footer class="foot">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <nav aria-label="Chapters"><a href="../04-storage-retrieval/index.html">Previous: Storage and Retrieval</a><a href="../../index.html">All chapters</a><a href="../06-replication/index.html">Next: Replication</a></nav>
+</footer>
+<p class="sr" id="announce" aria-live="polite"></p>
+<script src="js/codec.js"></script>
+<script src="js/models.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/stamps.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/labs-packing.js"></script>
+<script src="js/labs-schemas.js"></script>
+<script src="js/labs-dataflow.js"></script>
+<script src="js/shift.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

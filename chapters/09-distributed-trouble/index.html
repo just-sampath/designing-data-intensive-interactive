@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perhaps Hall: the trouble with distributed systems</title>
+<meta name="description" content="Walk an unreliable old manor at night and learn why distributed systems misbehave: lost messages, timeouts, wrong clocks, process pauses, fencing tokens, quorums and more, each as something you can break yourself.">
+<meta name="theme-color" content="#2c1470">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2345259a'/%3E%3Cpath d='M8 29V14a8 8 0 0 1 16 0v15z' fill='%23e3ddf4'/%3E%3Cpath d='M17 11c5 6 4 10 0 13-4-3-4-7 0-13z' fill='%23ff8a3c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&amp;family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,600;0,700;0,800;1,400&amp;family=Grenze+Gotisch:wght@700&amp;display=swap">
+<link rel="stylesheet" href="css/house.css">
+<link rel="stylesheet" href="css/stages.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<svg class="plates" aria-hidden="true" focusable="false"><defs>
+<pattern id="dot-v" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><rect width="5" height="5" fill="#cdc3ea"/><circle cx="2.5" cy="2.5" r="1.15" fill="#8d78cf"/></pattern>
+<pattern id="dot-o" width="4.4" height="4.4" patternUnits="userSpaceOnUse" patternTransform="rotate(12)"><circle cx="2.2" cy="2.2" r="1.35" fill="#ff8a3c"/></pattern>
+</defs></svg>
+<header class="bar">
+<h1><a href="#house" data-view="house">Perhaps Hall</a></h1>
+<div class="strip" role="list" aria-label="Rooms"><span role="listitem"><a href="#hall" data-room-link="hall" title="The front hall"><span class="sr">The front hall</span></a></span><span role="listitem"><a href="#corridor" data-room-link="corridor" title="The moth corridor"><span class="sr">The moth corridor</span></a></span><span role="listitem"><a href="#storm" data-room-link="storm" title="The storm window"><span class="sr">The storm window</span></a></span><span role="listitem"><a href="#waiting" data-room-link="waiting" title="The waiting room"><span class="sr">The waiting room</span></a></span><span role="listitem"><a href="#stair" data-room-link="stair" title="The narrow stair"><span class="sr">The narrow stair</span></a></span><span role="listitem"><a href="#telephone" data-room-link="telephone" title="The telephone nook"><span class="sr">The telephone nook</span></a></span><span role="listitem"><a href="#clocks" data-room-link="clocks" title="The clock gallery"><span class="sr">The clock gallery</span></a></span><span role="listitem"><a href="#book" data-room-link="book" title="The guest book"><span class="sr">The guest book</span></a></span><span role="listitem"><a href="#observatory" data-room-link="observatory" title="The observatory"><span class="sr">The observatory</span></a></span><span role="listitem"><a href="#bedroom" data-room-link="bedroom" title="The caretaker’s bedroom"><span class="sr">The caretaker’s bedroom</span></a></span><span role="listitem"><a href="#parlour" data-room-link="parlour" title="The parlour"><span class="sr">The parlour</span></a></span><span role="listitem"><a href="#cabinet" data-room-link="cabinet" title="The key cabinet"><span class="sr">The key cabinet</span></a></span><span role="listitem"><a href="#dining" data-room-link="dining" title="The dining room"><span class="sr">The dining room</span></a></span><span role="listitem"><a href="#study" data-room-link="study" title="The study"><span class="sr">The study</span></a></span><span role="listitem"><a href="#workshop" data-room-link="workshop" title="The workshop"><span class="sr">The workshop</span></a></span><span role="listitem"><a href="#roof" data-room-link="roof" title="The roof"><span class="sr">The roof</span></a></span></div>
+<a class="tab home" href="../../index.html">All chapters</a>
+<button type="button" class="tab" id="open-rooms">Rooms</button>
+<a class="tab" href="#notes" data-view="notes">Notes</a>
+</header>
+<main id="main">
+<section id="house" aria-labelledby="h-house">
+<div class="moon" aria-hidden="true"></div>
+<div class="night">
+<div class="words">
+<h2 id="h-house" tabindex="-1">Every machine here is working. Perhaps.</h2>
+<p class="lede">Sixteen rooms of an old manor, joined by corridors that lose things. Each room is a computer, each moth carries a message, and nobody’s clock agrees. Break it all yourself and find out why distributed systems are hard.</p>
+<fieldset class="pace"><legend class="sr">Choose a pace</legend>
+<div class="way"><input type="radio" name="pace-a" value="quick" data-pace aria-label="Quick pass"><b>Quick pass, about <i data-quick-min style="font-style:normal">57</i> minutes</b><span>Ten rooms: what every backend developer should know. Leaves out real-world network faults, queueing, reserved lines, clock ranges, liars and testing tools. Their short versions are in the notes.</span></div>
+<div class="way"><input type="radio" name="pace-a" value="full" data-pace checked aria-label="Full tour"><b>Full tour, about <i data-full-min style="font-style:normal">100</i> minutes</b><span>All sixteen rooms, four to eight minutes each. Stop anywhere, and the house remembers the spot.</span></div>
+</fieldset>
+<div class="row"><a class="btn warm big" id="go" href="#hall"><span>Enter by the front hall</span></a></div>
+<p id="tally" class="lede"></p>
+</div>
+<div class="manor">
+<div class="gable">
+<svg class="roof" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M-2 40L30 9H70L102 40Z" fill="#2c1470"/><path d="M12 24V4H19V18Z" fill="#2c1470"/><path d="M10.5 4H20.5V7H10.5Z" fill="#26104f"/></svg>
+<a class="cell" href="#roof" data-cell="roof"><span data-scene="roof" style="display:contents"></span><span class="nm">The roof</span></a>
+</div>
+<ol class="rooms">
+<li style="--n:0"><a class="cell" href="#hall" data-cell="hall"><span data-scene="hall" style="display:contents"></span><span class="nm">Front hall</span></a></li>
+<li style="--n:1"><a class="cell" href="#corridor" data-cell="corridor"><span data-scene="corridor" style="display:contents"></span><span class="nm">Moth corridor</span></a></li>
+<li style="--n:2"><a class="cell" href="#storm" data-cell="storm"><span data-scene="storm" style="display:contents"></span><span class="nm">Storm window</span></a></li>
+<li style="--n:3"><a class="cell" href="#waiting" data-cell="waiting"><span data-scene="waiting" style="display:contents"></span><span class="nm">Waiting room</span></a></li>
+<li style="--n:4"><a class="cell" href="#stair" data-cell="stair"><span data-scene="stair" style="display:contents"></span><span class="nm">Narrow stair</span></a></li>
+<li style="--n:5"><a class="cell" href="#telephone" data-cell="telephone"><span data-scene="telephone" style="display:contents"></span><span class="nm">Telephone nook</span></a></li>
+<li style="--n:6"><a class="cell" href="#clocks" data-cell="clocks"><span data-scene="clocks" style="display:contents"></span><span class="nm">Clock gallery</span></a></li>
+<li style="--n:7"><a class="cell" href="#book" data-cell="book"><span data-scene="book" style="display:contents"></span><span class="nm">Guest book</span></a></li>
+<li style="--n:8"><a class="cell" href="#observatory" data-cell="observatory"><span data-scene="observatory" style="display:contents"></span><span class="nm">Observatory</span></a></li>
+<li style="--n:9"><a class="cell" href="#bedroom" data-cell="bedroom"><span data-scene="bedroom" style="display:contents"></span><span class="nm">Bedroom</span></a></li>
+<li style="--n:10"><a class="cell" href="#parlour" data-cell="parlour"><span data-scene="parlour" style="display:contents"></span><span class="nm">Parlour</span></a></li>
+<li style="--n:11"><a class="cell" href="#cabinet" data-cell="cabinet"><span data-scene="cabinet" style="display:contents"></span><span class="nm">Key cabinet</span></a></li>
+<li style="--n:12"><a class="cell" href="#dining" data-cell="dining"><span data-scene="dining" style="display:contents"></span><span class="nm">Dining room</span></a></li>
+<li style="--n:13"><a class="cell" href="#study" data-cell="study"><span data-scene="study" style="display:contents"></span><span class="nm">Study</span></a></li>
+<li style="--n:14"><a class="cell" href="#workshop" data-cell="workshop"><span data-scene="workshop" style="display:contents"></span><span class="nm">Workshop</span></a></li>
+</ol>
+<div class="lawn"></div>
+</div>
+</div>
+</section>
+
+<section class="room" id="hall" data-title="The front hall" data-mins="6" data-core="1" data-gist="half-finished work, the trouble that one machine never has." aria-labelledby="h-hall">
+<header class="door">
+<div class="pic" data-scene="hall"></div>
+<div class="txt">
+<h2 id="h-hall" tabindex="-1">The front hall</h2>
+<p class="asks">Why does code that never misbehaves on your laptop fail in strange ways across five machines?</p>
+<p class="meta">About 6 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Same order, twenty nights</h3>
+<p>Ring for dinner. One row is a single machine doing the whole job. The other sends the job through several rooms, and each room is a separate computer you reach over the network.</p>
+<p>The lone machine is <dfn>deterministic</dfn>: the same input gives the same result every time. When its hardware really fails, it normally stops altogether. Computers were designed that way because a dead machine is easier to deal with than one that quietly gives wrong answers. (Memory and chips do corrupt data silently now and then. It is rare enough that most programs pretend it never happens.)</p>
+<p>The house has a third state. Some rooms did their part and some did not. That is a <dfn>partial failure</dfn>, and it is <dfn>nondeterministic</dfn>: the same request may work now and break in a second. Worst of all, the job sometimes finished and nobody told you.</p>
+</div>
+<div class="stage" data-sim="dinner"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Rare, many times over, is daily</h3>
+<p>Take a bug that needs a one in a hundred million coincidence. You test for a year, never see it, and call it impossible. Then the service grows to 3,000 requests a second, and the coincidence turns up two or three times a day. <b>Only the number of tries has changed.</b></p>
+<p>So the unlikely cases need a plan as well. Teams that run large systems write the plan first, then cause the fault on purpose in a test environment to see whether it holds.</p>
+<p>Here is a habit you can start today. For each line of code that talks to another machine, ask what happens if the answer is late, missing or out of date.</p>
+</div>
+<div class="stage" data-sim="odds"></div>
+</div>
+<div class="beat ">
+<div class="say">
+<h3>What you get in return</h3>
+<p>If the house can live with one dark room, you can darken rooms deliberately. Take one machine out, update it, bring it back, move to the next. Users never notice. That is a <dfn>rolling upgrade</dfn>.</p>
+<p>It is also how a dependable service gets built from parts that are not dependable. The big machines of the past got there by doubling the parts inside one box: two power supplies, mirrored disks. Here the spare part is a <b>whole other computer</b> with its own copy of the data, so the service can outlive any one of them. A single computer cannot stay up through its own reboot.</p>
+<p>None of that comes free. You can only survive a fault you thought about, so the rest of the house is a collection of faults to think about.</p>
+</div>
+<div class="stage" data-sim="rolling"></div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>On one machine a job works or it doesn’t. Across a network it can half work, differently each time, and you may never hear which half. Plan for that state first.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="corridor" data-title="The moth corridor" data-mins="7" data-quick="5" data-core="1" data-gist="six reasons for silence, all alike." data-skips="the closer look at TCP and what its acknowledgements really mean" aria-labelledby="h-corridor">
+<header class="door">
+<div class="pic" data-scene="corridor"></div>
+<div class="txt">
+<h2 id="h-corridor" tabindex="-1">The moth corridor</h2>
+<p class="asks">You sent a request and heard nothing back. What do you actually know?</p>
+<p class="meta">About 7 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Send a moth, hear nothing</h3>
+<p>The doors in this house do not open. If the parlour wants to know what the study has on its shelves, it sends a moth and waits. Servers live like that too, in a design called <dfn>shared nothing</dfn>: no peeking at another machine’s memory or disk, only messages. S3 is no exception. You reach it by sending a message.</p>
+<p>Office networks, data centre networks and the internet are <dfn>asynchronous packet networks</dfn>. You hand over a small parcel of data, a <dfn>packet</dfn>, and the network tries. It doesn’t promise when the packet will land, or that it will.</p>
+<p>So send a note to the kitchen and guess what went wrong. Play a few rounds before reading on.</p>
+</div>
+<div class="stage" data-sim="silence"></div>
+</div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>Three endings behind one silence</h3>
+<div class="prose">
+<p><b>You can’t tell why no answer came, and you can’t tell whether the job was done.</b> The second part is the one that hurts, so sort the causes by it.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">The job is…</th><th scope="col">What may have happened</th><th scope="col">If you report “failed”</th></tr></thead><tbody>
+<tr><td><b>Done already</b></td><td data-l="What happened">The kitchen did it at once. Its answer was lost, or is held up by a busy network or by your own overloaded machine.</td><td data-l="“Failed” is">Wrong</td></tr>
+<tr><td><b>About to be done</b></td><td data-l="What happened">Your note is standing in a queue, or the kitchen has frozen for a moment and will pick the note up when it wakes.</td><td data-l="“Failed” is">Wrong, but not until later</td></tr>
+<tr><td><b>Not done</b></td><td data-l="What happened">Your note was lost on the way, or the kitchen has crashed or lost power.</td><td data-l="“Failed” is">Right, by luck</td></tr></tbody></table>
+<div class="prose">
+<p>In four of the six cases the work happens, or is about to. From the library, all six look the same.</p>
+<p>Would a delivery receipt help? Only when it turns up. The kitchen has to send it back along the same corridor, and a missing receipt leaves you where you were. All you know for certain is that <b>no answer has reached you yet</b>.</p>
+</div>
+</div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>So you try again. Was that wise?</h3>
+<p>The usual tool is a <dfn>timeout</dfn>: wait so long, then give up. Giving up is only something you did. The first note may be sitting in a queue, ready to arrive after you have moved on.</p>
+<p>Which means a retry can do the job twice. Flip the switches and watch the kitchen’s bill.</p>
+<div class="beyond"><b>Brought in from outside</b>The key in this demo is an idempotency key: the client makes one random ID per job and sends the same ID with every retry, so the server can spot repeats. Payment APIs use it widely. The book gets to this family of fixes in a later chapter.</div>
+</div>
+<div class="stage" data-sim="retry"></div>
+</div>
+<div class="full"><div class="beat ">
+<div class="say">
+<h3>But doesn’t TCP fix this?</h3>
+<p>It fixes a smaller problem. A network accepts only small packets, a few kilobytes at most, and it may lose, repeat or shuffle them. <dfn>TCP</dfn>, which normally carries your HTTP, turns that into one tidy stream of bytes between two operating systems. It repeats what went missing, throws out what fails a checksum, and slows down when the receiver or the network is struggling (<dfn>flow control</dfn> and <dfn>congestion control</dfn>, both forms of <b>backpressure</b>). HTTP/3 uses QUIC for the same work, with the same limits.</p>
+<p><b>Its promises stop at the operating system.</b> Walk a note up the ladder and cut the power at different rungs. Each signal proves something, and less than you’d hope:</p>
+<ul><li><b>The write to the socket succeeded.</b> Your own system has a copy. It may not have sent it yet.</li>
+<li><b>An acknowledgement (ACK) arrived.</b> The far system has the bytes. The program there may never read them.</li>
+<li><b>No ACK arrived.</b> The packet was lost, or the ACK was. TCP can’t tell either, so it sends again, and after enough tries it hands you an error. You won’t know how much of your request was handled.</li>
+<li><b>You reconnected and sent it again.</b> TCP spots repeats inside one connection only. To the server, this is a second request.</li></ul>
+<p>The only proof that a job was done is an answer from the application that did it.</p>
+<p>TCP also has no idea where one message stops and the next begins. Your protocol has to say so, which is why HTTP sends a <code>Content-Length</code> ahead of a body.</p>
+</div>
+<div class="stage" data-sim="ladder"></div>
+</div>
+</div>
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Silence has many causes and they all look the same from your side. A timeout is a decision to stop waiting. It tells you nothing about what the other machine did.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="storm" data-title="The storm window" data-mins="6" data-core="0" data-gist="cut the network in odd ways and see who notices." aria-labelledby="h-storm">
+<header class="door">
+<div class="pic" data-scene="storm"></div>
+<div class="txt">
+<h2 id="h-storm" tabindex="-1">The storm window</h2>
+<p class="asks">What do real network faults look like, and does anything tell you about them?</p>
+<p class="meta">About 6 minutes. Full tour only.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Cut the corridors</h3>
+<p>Five rooms, every pair joined by a corridor. Slash across corridors with a finger, pen or mouse, or use the list. Under the map is each room’s private opinion of who is still alive, based only on who it can hear.</p>
+<p>When a fault leaves one group of machines unable to reach the rest, people call it a <dfn>network partition</dfn> or netsplit. (No relation to partitioning a table, which is another name for sharding.) Partitions are the famous case, but there’s nothing magical about them. They are one shape of network trouble among many, and code that copes with lost and late messages in general copes with them too.</p>
+<p>The other shapes on the list are stranger, and real switches and network cards produce them. In the <b>bent</b> one, whether a machine is reachable depends on who you ask. In the <b>one-way</b> one, a network card sends perfectly and drops everything that comes in.</p>
+</div>
+<div class="stage" data-sim="cuts"></div>
+</div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>Short fault, long night</h3>
+<div class="prose">
+<p><b>Expect network faults every month, even in a building you own.</b> Google’s rule of thumb for the first year of a new cluster was about twenty racks dropping out for hours, several more limping along with heavy packet loss, and a dozen router restarts.</p>
+<p><b>The fault is often the short part.</b> While it lasts, machines act on what they believe: they promote a new leader, move data, retry. Undoing that takes longer than mending the cable. Code that nobody ever tried can do worse, such as freezing for good or deleting data it takes for abandoned.</p>
+<p><b>Spares cover less than they cost.</b> A second switch saves you from a broken switch. It does nothing about a wrong setting typed into both. Between cities there are diggers, ships’ anchors and hungry animals.</p>
+<p><b>“Slow” has no safe upper limit.</b> A link can stay up while its traffic crawls. Replies that took minutes have been measured between cloud regions, and even inside one building while switches were reorganising themselves.</p>
+<p><b>Decide now, then rehearse.</b> You’re allowed to stop during a fault. “Please try again in a few minutes” is an honest answer. What you owe your users is to know what your code will do, and that it recovers without help.</p>
+</div>
+<div class="side"><table class="cards"><thead><tr><th scope="col">It happened to</th><th scope="col">What broke</th><th scope="col">For how long</th><th scope="col">How long it hurt</th></tr></thead><tbody>
+<tr><td><b>GitHub, October 2018</b></td><td data-l="What broke">The link between two sites, during maintenance. Databases on both coasts had accepted writes the other side never saw.</td><td data-l="Broken for">43 seconds</td><td data-l="It hurt for">A little over 24 hours</td></tr>
+<tr><td><b>Cloudflare, November 2020</b></td><td data-l="What broke">A switch that went half bad. Some machines could reach each other and others couldn’t, so a small database cluster disagreed about who was in charge.</td><td data-l="Broken for">6 minutes</td><td data-l="It hurt for">More than 6 hours for the dashboard and API</td></tr></tbody></table>
+<div class="beyond"><b>Brought in from outside</b>Both outages come from the companies’ own reports, and the first-year figures from talks by Google’s Jeff Dean around 2009. They are old. The proportions still help.</div></div>
+</div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Will anything ring to warn you?</h3>
+<p>Machines need to notice dead machines. A load balancer has to stop sending traffic to one. A database whose main copy is gone has to pick a new one.</p>
+<p>Sometimes you get a clear sign, and it’s faster than waiting. Break something and see which bells ring, then change where the servers live.</p>
+<p>Look at the last fault. Nothing rings, and nothing is even down. That is why the final fallback is always the same: retry a few times, wait, then call it dead.</p>
+</div>
+<div class="stage" data-sim="bells"></div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Networks fail partly, one way, and for longer than you would guess. Quick failure signals are welcome when they come. Your design has to work when they don’t.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="waiting" data-title="The waiting room" data-mins="8" data-quick="5" data-core="1" data-gist="pick a timeout, then live with it." data-skips="timeouts that adjust themselves, and scoring suspicion instead of answering yes or no" aria-labelledby="h-waiting">
+<header class="door">
+<div class="pic" data-scene="waiting"></div>
+<div class="txt">
+<h2 id="h-waiting" tabindex="-1">The waiting room</h2>
+<p class="asks">How long should you wait before deciding a machine is dead?</p>
+<p class="meta">About 8 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Drag the line</h3>
+<p>The clock room sends a tiny “still here” message every second, known as a <dfn>heartbeat</dfn>. Each dot is one round trip. Put your line where you’d give up.</p>
+<p>Too far left and you write off a healthy machine. That is a <dfn>false positive</dfn>. If it was partway through sending an email, its replacement sends the email again.</p>
+<p>Too far right and a machine that really died goes unnoticed while people stare at a spinner.</p>
+</div>
+<div class="stage" data-sim="timeout"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>When a slow room is called dead</h3>
+<p>Declaring a machine dead does not make its work vanish. The survivors get it. If the first room was slow because it was busy, you have just made the rest busier.</p>
+<p>Push the load up, keep the timeout short, and give the library a hiccup. If it runs through the whole house, you’ve made a <dfn>cascading failure</dfn>: room after room is written off until nothing is left to serve.</p>
+</div>
+<div class="stage" data-sim="cascade"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Couldn’t we just work it out?</h3>
+<p>In a kinder world, yes. Suppose the corridor promised that no note ever takes more than 20 ms, and the kitchen promised to finish any job within 100 ms. The slowest honest answer then takes 20 there, 100 to do the work and 20 back: 140 ms. At 141 you’d know that something had failed.</p>
+<p>In real life both promises are missing. Ordinary networks have <dfn>unbounded delay</dfn>: they try to be quick and set no ceiling. Ordinary servers don’t promise a longest answer either. <b>Fast on average doesn’t help.</b> One odd spike is enough to trip a limit that suited the last million calls.</p>
+<p>So timeouts come from measurement. Collect round trips for days, from many machines. Look at how widely they spread, then decide what suits your application: noticing late, or crying wolf.</p>
+</div>
+</div>
+<div class="full"><div class="beat ">
+<div class="say">
+<h3>A wait that learns</h3>
+<p>Better still, let the program keep measuring. It tracks the usual delay and the <dfn>jitter</dfn> (how much the delay wobbles), then sets its patience to match. TCP picks its resend timer this way.</p>
+</div>
+<div class="stage" data-sim="learn"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Suspicion, on a scale</h3>
+<p>A timeout gives a yes or a no. The <dfn>Phi Accrual</dfn> detector gives you a <b>rising score</b> instead: how surprising is this silence, considering this machine’s recent habits? The score is called phi, and each extra point means the silence is ten times less likely to be innocent.</p>
+<p>A machine that is always prompt becomes suspicious quickly. One that is often late gets more patience, and nobody has to configure that. You only choose how much suspicion you will act on. Akka and Cassandra both use it.</p>
+<p>Different parts of a program can act at different scores: stop sending new work at a low one, give the job away at a high one.</p>
+<div class="beyond"><b>Brought in from outside</b>On Monday, check your client library’s defaults. Some HTTP clients wait for ever unless told otherwise. Set a timeout on every call, a little above the slowest 1 in 1,000 you have measured, and add random spacing between retries.</div>
+</div>
+<div class="stage" data-sim="suspicion"></div>
+</div>
+</div>
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>A short timeout blames healthy machines and a long one leaves users waiting. No number is right for every system. Measure your own round trips, keep measuring, and remember that calling a slow machine dead can topple the others.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="stair" data-title="The narrow stair" data-mins="5" data-core="0" data-gist="why waiting explodes when a link is nearly full." aria-labelledby="h-stair">
+<header class="door">
+<div class="pic" data-scene="stair"></div>
+<div class="txt">
+<h2 id="h-stair" tabindex="-1">The narrow stair</h2>
+<p class="asks">Nothing is broken, so why did that request take 40 times longer than the last one?</p>
+<p class="meta">About 5 minutes. Full tour only.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>One stair, three doors</h3>
+<p>Moths from three corridors want the same staircase, and it takes one at a time. This is what a network switch does when several machines send to one machine at once. The rest wait in a <dfn>queue</dfn>.</p>
+<p>That is <dfn>congestion</dfn>. When the queue is full, new packets are dropped and have to be sent again, though not one piece of equipment is faulty.</p>
+<p>Turn the traffic up slowly. Somewhere past 80% the waits stop being polite.</p>
+</div>
+<div class="stage" data-sim="stair"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>The queue you see isn’t the only one</h3>
+<p>A request can stand in line several times before your code meets it:</p>
+<ul><li>at the sender, where TCP holds data back to avoid flooding the network</li><li>in the switch, as above</li><li>under the virtual machine, while another tenant has the processor for some tens of milliseconds</li><li>in the operating system, until a thread is free to take it</li></ul>
+<p>And when TCP resends a lost packet, your program never sees the loss. It sees a pause: first the wait until TCP decides the packet is gone, then the wait for the second copy.</p>
+<p>This is why <b>spare capacity matters more than speed</b>. A link with room to spare empties its queue moments after a burst. A link that is nearly full hasn’t cleared the last burst when the next arrives.</p>
+<p>In a public cloud you share links, switches and processors with strangers. If one of them starts moving a mountain of data, your delays jump. The usual name for them is a <dfn>noisy neighbour</dfn>. Switch one on in the demo above.</p>
+</div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>When late is as bad as lost</h3>
+<p>Someone is singing down the line, and each note is only useful at its moment. TCP insists on delivering every note in order, so one lost packet holds up all the ones behind it.</p>
+<p><dfn>UDP</dfn> doesn’t resend and doesn’t slow down for the network. A lost note leaves a small hole and the song goes on. Voice and video calls often choose it for that reason, and the people talking do the retry: “sorry, say that again?” UDP still waits in switch queues like everyone else.</p>
+<p>The question to ask is whether late data still has any value.</p>
+</div>
+<div class="stage" data-sim="tune"></div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Most delay is waiting in line. The line stays short until the link is nearly full, then grows without warning, so spare capacity is what buys steady response times.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="telephone" data-title="The telephone nook" data-mins="4" data-core="0" data-gist="why the internet chose to queue." aria-labelledby="h-telephone">
+<header class="door">
+<div class="pic" data-scene="telephone"></div>
+<div class="txt">
+<h2 id="h-telephone" tabindex="-1">The telephone nook</h2>
+<p class="asks">Phone calls never used to queue. Why can’t computer networks make the same promise?</p>
+<p class="meta">About 4 minutes. Full tour only.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Reserve a line, or share it?</h3>
+<p>The old wired telephone network set up a <dfn>circuit</dfn> for each call: a fixed slice of every wire along the route, kept for you until you hung up. Nobody could take your slice, so there was no queue and the delay had a firm ceiling. That is a <dfn>bounded delay</dfn>, and a network built this way is called <dfn>synchronous</dfn>.</p>
+<p>The internet and Ethernet use <dfn>packet switching</dfn>. Nobody has a slice. Everyone throws packets at the wire and the switches sort it out moment by moment. A TCP connection may feel like a phone line, but it reserves nothing, and when idle it uses next to nothing.</p>
+<p>Run the same evening both ways. Then change how much each sender reserves and see how hard it is to guess well.</p>
+</div>
+<div class="stage" data-sim="wire"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Why the internet chose to queue</h3>
+<p>A voice needs the same small amount every moment. A web page needs nothing for a minute and then everything at once. <b>For bursts like that, any reservation is a bad guess</b>, and you can watch it on the stage. With one reserved place each, four senders need about ten ticks to finish a file while more than half the wire lies bare. Give them more places and files speed up, but somebody can’t get a line at all. Share the wire and a file takes about two ticks.</p>
+<p>It comes down to money. The wire costs the same empty or full. Your processor works the same way: threads share cores and virtual machines share hosts, so expensive silicon stays busy and now and then you wait your turn.</p>
+<p>Firm limits do exist for people who pay for hardware and bandwidth of their own. Most of us take the cheaper deal and design for variable delay.</p>
+<details><summary>Is there anything in between?</summary><p>Yes. Three levers push a shared network towards a reserved one.</p><ul><li><b>Make senders hold back.</b> InfiniBand does this link by link, so queues rarely build up. The newer L4S scheme has routers warn senders early. The blunt version is a rate limit at the edge, called admission control.</li><li><b>Let some packets go first.</b> Quality of service rules can put a voice call ahead of a backup. On Linux the tool is <code>tc</code>.</li><li><b>Reserve for real.</b> ATM, a rival to Ethernet from the 1980s, was built around it and mostly stayed inside telephone companies. Internet providers still buy dedicated capacity from each other and set up routes between their networks with a protocol called BGP. That works for whole networks over long periods, and not for your request.</li></ul><p>Used with care, these can keep nearly every delay within a limit. Shared clouds and the open internet don’t offer you that today, so keep assuming there is none.</p></details>
+</div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Variable delay is a price we chose. Reserving capacity gives a firm upper limit and wastes what you don’t use. Sharing it is cheap and quick on average, and it makes you queue.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="clocks" data-title="The clock gallery" data-mins="8" data-quick="6" data-core="1" data-gist="two clocks, two jobs, many ways to be wrong." data-skips="how a machine asks another for the time, a list of clock faults, and what very accurate clocks cost" aria-labelledby="h-clocks">
+<header class="door">
+<div class="pic" data-scene="clocks"></div>
+<div class="txt">
+<h2 id="h-clocks" tabindex="-1">The clock gallery</h2>
+<p class="asks">Your server has two clocks. Which one do you trust, and for what?</p>
+<p class="meta">About 8 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Time the kettle, twice</h3>
+<p>Programs ask two kinds of question about time: <b>how long did that take?</b> and <b>what time is it?</b> Your server keeps a separate clock for each.</p>
+<p>Type <code>Date.now()</code> in a browser console. The long number is milliseconds since New Year 1970 in UTC, a starting line called the <dfn>epoch</dfn>. That is the <dfn>time-of-day clock</dfn>, the same one your log lines and <code>created_at</code> columns use. Since every machine counts from the same line, two machines’ readings can be compared, roughly. The catch is that it gets corrected from outside, so it can jump, even backwards.</p>
+<p>The <dfn>monotonic clock</dfn> only moves forward: <code>performance.now()</code>, <code>System.nanoTime()</code>. Think of a stopwatch. Its reading means nothing by itself (perhaps time since boot), and two machines’ readings can’t be compared. Subtract two readings from the same machine, though, and you have a duration you can rely on.</p>
+<p>Boil the kettle with each kind of trouble and compare.</p>
+<div class="true"><b>It happened</b>At midnight on New Year’s Day 2017 a leap second made a duration in Cloudflare’s DNS software come out negative, and the program crashed. It had subtracted two time-of-day readings.</div>
+</div>
+<div class="stage" data-sim="kettle"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Find the wrong clock</h3>
+<p>Here are seven lines from a code review. Each one reads a clock, and some of them are fine. The bad ones all passed their tests, because on one laptop on a calm day both clocks behave.</p>
+<p>Two questions settle nearly every case:</p>
+<ul><li><b>Will another machine or a person read this number?</b> Then it must be calendar time, and you have to allow for some error.</li>
+<li><b>Will you subtract it from another reading?</b> Then both readings must come from the stopwatch of one machine.</li></ul>
+</div>
+<div class="stage" data-sim="sorter"></div>
+</div>
+<div class="beat ">
+<div class="say">
+<h3>Every clock wanders</h3>
+<p>The clock in a server is about as good as a cheap wristwatch, and for the same reason: both count the swings of a small quartz crystal, which changes pace as it warms up. The error is given in <dfn>parts per million</dfn> (ppm). Google plans for 200 ppm on its own machines. Left alone, that is two minutes a week.</p>
+<p>To correct the drift, machines ask better clocks for the time using <dfn>NTP</dfn>, the Network Time Protocol. Move the sliders to see how much error builds up between two corrections, and what happens if a firewall rule quietly blocks NTP.</p>
+<p>That last case worries people most. A machine with a dead processor gets noticed. A machine with a bad clock seems fine, and what you get is quiet data loss. If your software depends on clocks agreeing, monitor the gap on every machine and take out any that strays too far.</p>
+</div>
+<div class="stage" data-sim="drift"></div>
+</div>
+<div class="full"><div class="beat flip">
+<div class="say">
+<h3>What time do you make it?</h3>
+<p>Your machine asks a time server and notes how long the reply took. It has to assume the trip out and the trip back took equally long. If they didn’t, its answer is wrong, and it can’t tell.</p>
+<p>So a clock can be no better than the network it asks over. Across the internet a few tens of milliseconds is about as good as it gets, and one bad spike can mean an error near a second.</p>
+</div>
+<div class="stage" data-sim="asktime"></div>
+</div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>Four ways a clock misleads you</h3>
+<div class="prose">
+<p>Sorted by what your program sees, which is often nothing at all.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">The clock…</th><th scope="col">How it comes about</th><th scope="col">What to do</th></tr></thead><tbody>
+<tr><td><b>Leaps</b></td><td data-l="How">NTP found a big gap and set the clock in one step. A minute was given a 61st second. Summer time began. Or your virtual machine was frozen for a while and woke up later than it thinks.</td><td data-l="What to do"><span>Time things with the stopwatch and store UTC. Many operators <dfn>smear</dfn> a leap second: they spread it thinly over a day, so nothing leaps.</span></td></tr>
+<tr><td><b>Creeps</b></td><td data-l="How">The quartz runs fast or slow. For small gaps NTP also bends the clock’s speed by up to 0.05%, called slewing, and the stopwatch feels that too.</td><td data-l="What to do">Harmless for ordinary durations. Watch how far each machine has strayed.</td></tr>
+<tr><td><b>Is wrong and sure of it</b></td><td data-l="How">Some public time servers are hours out. NTP can give up when the gap or the network delay is too large, and nobody reads the log. Inside a virtual machine, the NTP client slept through the pause as well, so it reports an accuracy it hasn’t got.</td><td data-l="What to do">Ask several servers and ignore the odd one. Raise an alarm on the offset, and also when no offset has been reported lately.</td></tr>
+<tr><td><b>Belongs to somebody else</b></td><td data-l="How">Phones, consoles and laptops show whatever their owner sets. Players change the date to skip a wait.</td><td data-l="What to do">Use your server’s time for anything that matters.</td></tr></tbody></table>
+<div class="prose">
+<p>The third and fourth rows are the dangerous ones. A leap shows up in a graph. A clock that is wrong and calm doesn’t.</p>
+<details><summary>Small print worth knowing once</summary><ul><li>Linux calls the time-of-day clock <code>CLOCK_REALTIME</code> and the stopwatch <code>CLOCK_MONOTONIC</code>. The first has nothing to do with real-time systems, which you’ll meet in the bedroom.</li><li><code>CLOCK_MONOTONIC</code> stands still while the whole machine is suspended. <code>CLOCK_BOOTTIME</code> keeps counting, which suits a lease on a laptop better.</li><li>Each processor socket may have its own timer. The operating system hides the difference, usually well.</li><li>Older systems moved time forward in steps of 10 ms or so, which is useless for timing anything short.</li></ul></details>
+<details><summary>What does a really good clock take?</summary><p>Money and care. Suppose a price collapses at lunchtime and an investigator has to say whose order came first, with orders from forty firms. That is why the European rulebook MiFID II holds fast trading firms to 100 microseconds from UTC. To get there you need a time source in the building (a satellite receiver, an atomic clock, better both, because satellite signals can be blocked), network cards that speak <dfn>PTP</dfn> instead of plain NTP, and somebody who watches it all. In the cloud, look for your provider’s time service first. It may already be good enough.</p></details>
+<div class="beyond"><b>Brought in from outside</b>The book says leap seconds end by 2035. The date has moved up. In October 2026 the international measurement conference resolved to make UTC continuous from 20 May 2027, so no new leap seconds are expected after that. Old logs and old software still carry them.</div>
+</div>
+</div>
+</div>
+</div>
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Use the monotonic clock for how long and the time-of-day clock for what time. Treat any time-of-day reading as a good guess, and watch how far your machines have drifted.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="book" data-title="The guest book" data-mins="5" data-core="1" data-gist="a newer write, lost to an older one." aria-labelledby="h-book">
+<header class="door">
+<div class="pic" data-scene="book"></div>
+<div class="txt">
+<h2 id="h-book" tabindex="-1">The guest book</h2>
+<p class="asks">Two servers wrote to the same row. Can timestamps tell you who was last?</p>
+<p class="meta">About 5 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Two pens, one page</h3>
+<p>The library and the kitchen each hold a copy of the guest book, and each stamps its entries with its own clock. When the copies are compared, the entry with the later stamp stays and the other is thrown away. This rule is called <dfn>last write wins</dfn>, or LWW.</p>
+<p>Set the kitchen clock slow. Write in the library, let the news reach the kitchen, then write there. The kitchen has read the first entry and is correcting it, so its entry should survive.</p>
+<p>The difference between two clocks is called <dfn>skew</dfn>. A few milliseconds is enough. Nobody gets an error.</p>
+</div>
+<div class="stage" data-sim="guestbook"></div>
+</div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>What the stamps leave out</h3>
+<div class="prose">
+<p>The rule compares two numbers and knows nothing else. Here are four evenings. Each time the library’s entry is stamped <b>20:00:00.500</b>.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">What the kitchen did</th><th scope="col">Its stamp</th><th scope="col">LWW keeps</th><th scope="col">Fair?</th></tr></thead><tbody>
+<tr><td><b>Read the entry, then corrected it</b></td><td data-l="Its stamp">.700</td><td data-l="LWW keeps">The kitchen’s</td><td data-l="Fair?">Yes</td></tr>
+<tr><td><b>The same, with a clock 300 ms slow</b></td><td data-l="Its stamp">.400</td><td data-l="LWW keeps">The library’s</td><td data-l="Fair?">No. The correction is lost.</td></tr>
+<tr><td><b>Wrote its own entry without having seen the library’s</b></td><td data-l="Its stamp">.700</td><td data-l="LWW keeps">The kitchen’s</td><td data-l="Fair?">Nobody can say. One entry goes, and nobody is asked.</td></tr>
+<tr><td><b>Read the entry and corrected it, with a clock 200 ms slow</b></td><td data-l="Its stamp">.500</td><td data-l="LWW keeps">Whichever a random tiebreak picks</td><td data-l="Fair?">Half the time</td></tr></tbody></table>
+<div class="prose">
+<p><b>Rows one and three carry the same stamps</b> for two different stories. When neither writer had seen the other’s entry, we call the two writes <dfn>concurrent</dfn>. A timestamp can’t record that. <dfn>Version vectors</dfn> can: they are small counters that travel with the data and show what each writer had already seen.</p>
+<p><b>Row two repeats itself</b> for as long as the clock is slow. Each time the kitchen corrects an entry less than 300 ms old, its correction vanishes without an error.</p>
+<p>One repair is to look up the current stamp before writing and to use a larger one, even if your clock disagrees. That makes every write do a read first. Cassandra and ScyllaDB skip it on purpose and take the stamp from the client’s clock. Writes stay fast and the risk is yours.</p>
+</div>
+</div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Why not just set the clocks better?</h3>
+<p>Because clocks are set by sending messages, and the messages you want to put in order may travel just as fast. Say the library’s clock is 5 ms ahead of the kitchen’s, which is good going. A note leaves the library stamped 12:00:00.005 and arrives 1 ms later, when the kitchen clock shows 12:00:00.001. On paper it landed before it was sent. To rule that out, the clock error would have to be smaller than the trip, and the trip is what limits how well you can set the clock.</p>
+<p>A <dfn>logical clock</dfn> sidesteps all of it. It is a counter. Bump it for each event, attach it to messages, and when you receive a bigger number, jump past it. It can’t tell you the hour. What it promises is that anything written after reading something else gets the bigger number, which is what you wanted. Clocks that measure seconds, both kinds from the gallery, are called <dfn>physical clocks</dfn>.</p>
+<p>Go back to the stage and change the rule to compare the four approaches.</p>
+<div class="beyond"><b>Brought in from outside</b>In your own work: let one database assign the order (a sequence, or a version column you check on update) and keep <code>updated_at</code> for people to read.</div>
+</div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>“Last write wins” really means “biggest timestamp wins”, and a slow clock can throw away a newer write without a word. To order events, count them instead of timing them.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="observatory" data-title="The observatory" data-mins="5" data-core="0" data-gist="when a clock admits how wrong it may be." aria-labelledby="h-observatory">
+<header class="door">
+<div class="pic" data-scene="observatory"></div>
+<div class="txt">
+<h2 id="h-observatory" tabindex="-1">The observatory</h2>
+<p class="asks">If no clock is exact, can a database still use time to put transactions in order?</p>
+<p class="meta">About 5 minutes. Full tour only.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>How thick is the fog?</h3>
+<p>A clock will happily print nanoseconds while being off by thirty milliseconds. Those extra digits are noise. The honest answer to “what time is it?” is “somewhere between here and here”, which is a <dfn>confidence interval</dfn>.</p>
+<p>You can work out its width. Add up how wrong your source might be, the trip you took to ask it, and how far your quartz could have wandered since.</p>
+<p>Most systems never tell you. <code>clock_gettime</code> hands over a number with no hint of its error. A more honest clock would answer “between 12:00:00.500 and 12:00:00.507”. Google has built one, <dfn>TrueTime</dfn>, and Amazon gives away another, <dfn>ClockBound</dfn>. Your code then works with a stretch of time instead of a point.</p>
+</div>
+<div class="stage" data-sim="fog"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Waiting for the fog to clear</h3>
+<p>Many databases let a long report read a frozen picture of the data, a <dfn>snapshot</dfn>, while writes go on. The database keeps several versions of each row to do it, which is called multiversion concurrency control, or <dfn>MVCC</dfn>. Every transaction gets a number, and the report ignores versions with numbers higher than its own.</p>
+<p>On one machine a counter does the job. Across data centres, one shared counter becomes a bottleneck. Could timestamps be the numbers? Only if a transaction that read or overwrote your result always gets a later stamp than you. If it doesn’t, a snapshot could contain the reply and miss the question.</p>
+<p>Google’s <dfn>Spanner</dfn> gets this from the ranges. If one range ends before the other begins, the order is certain. So before showing you a commit, Spanner pauses for as long as its uncertainty lasts. By the time anyone can read your data, their range can’t overlap yours.</p>
+<p>Run some pairs with and without the wait.</p>
+</div>
+<div class="stage" data-sim="commit"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>What the atomic clocks are for</h3>
+<p>Every write pays for the uncertainty in waiting time, so a narrow range is worth real money. Google puts GPS receivers or atomic clocks in each data centre and keeps the uncertainty near 7 ms.</p>
+<p>The method itself needs no special hardware. It needs a range that is truthful. With poor clocks it is still correct, only slower. The dangerous thing would be to claim a narrower range than you have.</p>
+<p>Others have followed. YugabyteDB, for one, can use ClockBound on AWS, and several more databases rely on synchronised clocks to some degree.</p>
+</div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Treat a clock reading as a range. If two ranges don’t touch, you know which came first. Spanner waits out the overlap, which is why it pays for clocks that keep the range small.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="bedroom" data-title="The caretaker’s bedroom" data-mins="7" data-quick="5" data-core="1" data-gist="your program can fall asleep mid-line." data-skips="real-time systems, and how teams soften garbage collection pauses" aria-labelledby="h-bedroom">
+<header class="door">
+<div class="pic" data-scene="bedroom"></div>
+<div class="txt">
+<h2 id="h-bedroom" tabindex="-1">The caretaker’s bedroom</h2>
+<p class="asks">What happens to your program while it is not running?</p>
+<p class="meta">About 7 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>He sleeps, the world doesn’t</h3>
+<p>Odo Latch, the caretaker, wants to count the silver and write the total in the ledger. Only one person may write at a time, so he takes the key on a <dfn>lease</dfn>: a lock that runs out by itself, here after 20 seconds. If he vanishes, it lapses and his deputy Perpetua Hinge can have it. Someone who needs longer renews before the time is up.</p>
+<p>Databases often choose their <dfn>leader</dfn>, the one copy allowed to accept writes, in much the same way.</p>
+<p>Latch is careful. He even checks the time before he writes. Tap a gap between lines to make him nod off there, then choose for how long.</p>
+<p><b>Flaw one is about clocks.</b> The cabinet worked out the end of the lease with <i>its</i> clock, and Latch compares it with <i>his</i>. If his runs slow, he thinks he has time left. A stopwatch, started when he asked for the key, cures that.</p>
+<p><b>Flaw two survives the cure.</b> Between the check and the write there’s always a gap, and nothing in the code tells him he slept through it.</p>
+</div>
+<div class="stage" data-sim="lease"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>What sends a program to sleep</h3>
+<p>You didn’t write a pause, and you don’t need to. Each layer under your code can stop it between two lines:</p>
+<ul><li><b>The program itself.</b> A thread waits for a lock, or the runtime halts everything to clean up memory.</li>
+<li><b>The operating system.</b> It gives the core to somebody else, waits for a slow disk, or has moved your memory out to that disk (<dfn>swapping</dfn>).</li>
+<li><b>The machine underneath.</b> The host lends your core to another tenant, which is called <dfn>steal time</dfn>, or freezes the whole virtual machine.</li>
+<li><b>A person.</b> Somebody shuts a laptop, or stops the wrong process.</li></ul>
+<p>Find the culprit in eight real-looking cases.</p>
+<p><b>The rest of the house keeps moving meanwhile.</b> Others notice the silence and hand over the sleeper’s job. Then it wakes and carries on, suspecting nothing until it next looks at a clock.</p>
+<p>If you’ve written thread-safe code, this is the same worry. A mutex or an atomic counter won’t help here, though, since those work through shared memory and two machines have none.</p>
+</div>
+<div class="stage" data-sim="naps"></div>
+</div>
+<div class="full"><div class="beat solo long">
+<div class="say long">
+<h3>Can’t we ban pauses?</h3>
+<p>You can if you must. A pacemaker that waits for memory cleaning is no use to anyone. Neither is an airbag that fires a second late. For such devices a late answer is a wrong answer, however good it is on average, and they are called <dfn>hard real-time</dfn>.</p>
+<p><b>The promise has to hold at every layer</b>, so one careless layer spoils it. The operating system must guarantee each task its share of the processor. Each library call needs a known worst case. Memory is often set aside at the start and never asked for again. Then somebody has to test all of it. Most languages and tools are ruled out on the first day.</p>
+<p><b>What you get is predictable, which isn’t the same as fast.</b> Such a system may well do less work per second. (On the web, “real-time” just means updates are pushed quickly. There is no deadline behind the word.)</p>
+<p>For ordinary servers it isn’t worth it, so we put up with pauses.</p>
+</div>
+</div>
+<div class="beat ">
+<div class="say">
+<h3>Making memory cleaning hurt less</h3>
+<p><dfn>Garbage collection</dfn> (GC) finds memory your program has finished with. Older collectors could freeze everything for minutes on a bad day. A well-tuned modern one usually pauses for a few milliseconds.</p>
+<p>You can also plan around it. If a server can say “I’m about to clean”, send its new requests elsewhere, let it finish what it has, and let it clean with nobody waiting. Try it.</p>
+<details><summary>Other ways to cut the pauses, cheapest first</summary><ul><li><b>Change a setting.</b> Java lets you choose a collector to suit the job, such as G1, ZGC or Shenandoah. Go has only one, and it largely tunes itself.</li><li><b>Change a routine.</b> Clearing short-lived objects is quick. The long pauses come from old ones piling up, so some teams restart each server, in turn, before that happens.</li><li><b>Change the code.</b> Reuse objects from a pool, or keep big data where the collector doesn’t look (off-heap).</li><li><b>Change the language.</b> Rust and Mojo work out at compile time when memory can go, and Swift keeps a count of who still uses it.</li></ul><p>These shrink one cause. The others from the list above are still there.</p></details>
+<div class="beyond"><b>Brought in from outside</b>The book also lists CMS, but Java 14 removed it. ZGC has used its generational mode by default since Java 23, which treats young and old objects separately.</div>
+</div>
+<div class="stage" data-sim="cleaning"></div>
+</div>
+</div>
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Your program can stop between any two lines, for any length of time, and carry on without knowing. So checking that you are still allowed and then acting is never safe by itself.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="parlour" data-title="The parlour" data-mins="4" data-core="1" data-gist="why more than half gets to decide." aria-labelledby="h-parlour">
+<header class="door">
+<div class="pic" data-scene="parlour"></div>
+<div class="txt">
+<h2 id="h-parlour" tabindex="-1">The parlour</h2>
+<p class="asks">If no machine can trust its own view, who decides what is true?</p>
+<p class="meta">About 4 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>“But I’m right here”</h3>
+<div class="prose">
+<p>The observatory has gone quiet. The table shows four things that might be true, and what each side would believe.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">What is true</th><th scope="col">The observatory thinks</th><th scope="col">The others notice</th></tr></thead><tbody>
+<tr><td><b>It has crashed</b></td><td data-l="It thinks">Nothing at all</td><td data-l="Others notice">Silence</td></tr>
+<tr><td><b>It hears everything, but its replies are lost</b></td><td data-l="It thinks">“I’m answering everybody.” Later, perhaps: “Odd, nobody confirms my notes.”</td><td data-l="Others notice">Silence</td></tr>
+<tr><td><b>It froze for a minute</b></td><td data-l="It thinks">“I’m fine.” For the observatory, no time has passed.</td><td data-l="Others notice">Silence, and then a dead room that carries on mid-sentence</td></tr>
+<tr><td><b>It is cut off in both directions</b></td><td data-l="It thinks">“Everyone else has died.”</td><td data-l="Others notice">Silence</td></tr></tbody></table>
+<div class="prose">
+<p><b>Read the last column from top to bottom.</b> The others have a single clue, silence, and it fits every row. They will wait, then call the observatory dead and give its job away. In three rows out of four it is alive and would object.</p>
+<p>Being right doesn’t help it. Even if it works out that its corridor is broken, it can’t tell anyone, because its corridor is broken.</p>
+<p>So a machine can be wrong about others and <b>wrong about itself</b>. There is no shared memory to look at and no master list on the wall. All anyone has is a guess based on who has written lately.</p>
+<p>That sounds hopeless and isn’t. If you say clearly what you assume, you can build software that behaves properly even though every part of it is guessing. The first tool for that is a vote.</p>
+</div>
+</div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Draw a wall through the house</h3>
+<p>The fix is to vote. A decision counts only when a <dfn>quorum</dfn>, a minimum number of machines, agrees to it. Usually that is a <dfn>majority</dfn>: more than half. (Other rules exist. What matters is that any two winning groups must share a member, so they can’t decide opposite things.)</p>
+<p>Draw a line across the house to split it into two camps. Then try to make both camps able to decide at once. While the rule is “more than half” you won’t manage it. Lower the bar and see what happens. Two groups both acting as the real one is called <dfn>split brain</dfn>.</p>
+<p>A majority also keeps things moving when some machines are gone: three can lose one, five can lose two. Votes cover whether a machine is dead, too. If the quorum says you are, you step down, however well you feel.</p>
+<div class="beyond"><b>Brought in from outside</b>This is why clusters come in odd sizes. A fourth machine doesn’t let you lose any more than three did, because a majority of four is three.</div>
+</div>
+<div class="stage" data-sim="votes"></div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>One machine’s opinion proves nothing, including its opinion of itself. More than half must agree, and since two groups can’t both be more than half, there is only ever one answer.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="cabinet" data-title="The key cabinet" data-mins="7" data-quick="6" data-core="1" data-gist="stop a sleepwalker from ruining the ledger." data-skips="fencing across several copies of the data" aria-labelledby="h-cabinet">
+<header class="door">
+<div class="pic" data-scene="cabinet"></div>
+<div class="txt">
+<h2 id="h-cabinet" tabindex="-1">The key cabinet</h2>
+<p class="asks">A lock says only one worker at a time. Why do two of them write anyway?</p>
+<p class="meta">About 7 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Ruin the ledger</h3>
+<p>Latch and Hinge both write in the household ledger, and only the person holding the key may write. The cabinet hands out the key on a lease. Get both of them writing over each other, first with no protection, then with each guard turned on.</p>
+<p>A former holder who hasn’t heard the news is called a <dfn>zombie</dfn>. He isn’t being naughty. As far as he knows, the key is still his.</p>
+<p>There’s a second route, where the old holder is gone altogether: a write that left in time and got stuck in the corridor. Try that one too.</p>
+<p>Both happen in real systems. HBase, a well-known database, once had the first bug.</p>
+</div>
+<div class="stage" data-sim="sandbox"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Three guards, compared</h3>
+<ul><li><b>Shut the old holder down.</b> Cut its power or its network. The trade’s blunt name is STONITH, “shoot the other node in the head”. It can come too late, it does nothing about a note already in the corridor, and a confused cluster can have every machine switching off every other.</li>
+<li><b>Fencing tokens.</b> The cabinet numbers each lease, always counting up. Every write carries its number. The ledger remembers the highest it has seen and refuses anything lower. Both routes are closed.</li>
+<li><b>Conditional writes.</b> “Save this only if nobody has changed it since I read it.” This is <dfn>compare-and-set</dfn>, and it works even if the storage knows nothing about leases.</li></ul>
+<p>Tokens have one catch: the ledger only learns a number when someone uses it. A new holder should write something straight away, and from then on the old one is locked out.</p>
+<p>A refused token is refused for ever. A refused conditional write can be tried again after a fresh read, like optimistic locking in your ORM. That makes it kinder and also weaker: a sleepwalker who reads the page again may write again, on top of the new holder’s work. It stops accidental overwriting. It doesn’t retire anybody.</p>
+</div>
+</div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>Ask first what a double costs</h3>
+<div class="prose">
+<p>A lease is for whenever there should be <b>only one</b> of something. Now and then there will be two anyway. How much care you need depends on what that costs, so ask before you build.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">Only one should…</th><th scope="col">If two do</th><th scope="col">Enough protection</th></tr></thead><tbody>
+<tr><td><b>Refill the cache</b></td><td data-l="If two do">Some computing is wasted</td><td data-l="Enough">A lock with a timeout</td></tr>
+<tr><td><b>Send the weekly newsletter</b></td><td data-l="If two do">Readers get it twice, and you can’t unsend it</td><td data-l="Enough">A lock, plus a “sent” mark for each reader, checked at the moment of sending</td></tr>
+<tr><td><b>Update the stock count</b></td><td data-l="If two do">One worker saves over the other and a sale disappears</td><td data-l="Enough">A fencing token or a conditional write</td></tr>
+<tr><td><b>Accept writes for a database</b></td><td data-l="If two do">Two leaders keep two versions of the data, both accepted: split brain</td><td data-l="Enough">Fencing tokens, with no exceptions</td></tr></tbody></table>
+<div class="prose">
+<p>In the first row, a simple lock with a timeout will do. From the second row down, a lock only makes trouble rarer. The place where the damage lands has to check as well.</p>
+<div class="true"><b>It happened</b>In October 2025 a DynamoDB helper program checked that its DNS plan was current, got badly delayed, then applied it over a much newer one. Clean-up deleted the old plan, and the address of a whole region went with it. Check, pause, act: the bedroom bug, in one of the world’s most careful systems.</div>
+<div class="beyond"><b>Brought in from outside</b>If you use Redis as a lock (<code>SET key id NX PX 30000</code>), notice that it returns no increasing number. Redis’s own documentation tells you to add fencing tokens. Keep that lock for saving duplicate work, and guard anything precious in the database.</div>
+</div>
+</div>
+</div>
+<div class="beat solo">
+<div class="say wide pair">
+<h3>The same number under many names</h3>
+<div class="prose">
+<p>The key cabinet is a <dfn>lock service</dfn>, and it can’t be one fragile machine either. Real ones are small clusters that vote on every key they hand out.</p>
+<p>Most of them already have a number that only grows. The names differ. Look for yours in the table before you invent one.</p>
+<p>If all your writes go to one store that supports conditional writes, you may not need a separate lock service. The store can hold the lease itself.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">System</th><th scope="col">What to use as the number</th></tr></thead><tbody>
+<tr><td><b>ZooKeeper</b></td><td data-l="Use"><span><code>zxid</code> or the node’s <code>cversion</code></span></td></tr><tr><td><b>etcd</b></td><td data-l="Use">the revision, together with the lease ID</td></tr><tr><td><b>Hazelcast</b></td><td data-l="Use">its FencedLock hands you one</td></tr><tr><td><b>Chubby, Kafka</b></td><td data-l="Use">they call it a sequencer, and an epoch</td></tr><tr><td><b>Paxos, Raft</b></td><td data-l="Use">ballot number, term number</td></tr><tr><td><b>S3, Azure Blob, Google Cloud Storage</b></td><td data-l="Use">conditional writes, conditional headers, request preconditions</td></tr></tbody></table>
+</div>
+</div>
+<div class="full"><div class="beat flip">
+<div class="say">
+<h3>Five ledgers, one token</h3>
+<p>Now the ledger is kept in five copies, with no single gatekeeper. Writers send to every copy they can reach, and a write counts once three copies have it. Each copy keeps the entry with the biggest stamp.</p>
+<p>Put the token at the front of the stamp and the time behind it. A newer lease then beats an older one whatever the clocks say.</p>
+<p>The zombie may still get into a copy the new holder couldn’t reach. That’s all right if readers also ask three. Any three copies out of five include one that has the newer entry, and the stale copies get repaired later. Lower the number of copies read and that safety goes.</p>
+</div>
+<div class="stage" data-sim="shelves"></div>
+</div>
+</div>
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>You can’t prevent two workers from both believing they hold the lock. You can make the storage refuse the outdated one: give each new lease a bigger number and reject anything lower than the highest number seen.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="dining" data-title="The dining room" data-mins="6" data-core="0" data-gist="you play the liar." aria-labelledby="h-dining">
+<header class="door">
+<div class="pic" data-scene="dining"></div>
+<div class="txt">
+<h2 id="h-dining" tabindex="-1">The dining room</h2>
+<p class="asks">What changes if a machine might lie to you?</p>
+<p class="meta">About 6 minutes. Full tour only.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>You are the liar</h3>
+<p>Until now nobody in this house has lied to you. Rooms fell asleep, answered late or repeated old news, but they always told you what they took to be true. Take that away and a good deal stops working. A key number, for example, protects nothing if a room can make one up.</p>
+<p>A node that may say anything, including different things to different people, has a <dfn>Byzantine fault</dfn>. Getting the honest ones to agree anyway is the <dfn>Byzantine Generals Problem</dfn>.</p>
+<p>Our version is a dinner. The host tells each guest which door to leave by. The guests compare notes and each follows the majority of what they heard. One person at the table is lying, and it’s you. Split the honest ones if you can.</p>
+<p>With two guests there can be a tie. Change the rule for ties and see whether that saves them.</p>
+</div>
+<div class="stage" data-sim="liar"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>The rule of thirds</h3>
+<p><b>With three at the table, one liar is enough to spoil it. With four, one can’t.</b> In general you need more than two thirds to be honest, so <i>f</i> liars need at least <code>3f + 1</code> in total. Compare that with crashes, where a plain majority was enough: a crashed machine only goes missing, but a liar can also cancel out an honest vote.</p>
+<p>A gentler, older version has two generals and no traitor, just messengers who may get lost. That one is the moth corridor again.</p>
+<p>The name comes from a 1982 paper by Leslie Lamport and two colleagues, and plays on “byzantine” in the sense of tangled and scheming.</p>
+</div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Do you need protection from liars?</h3>
+<p><b>Byzantine fault tolerance</b> means carrying on correctly even while some machines lie. It costs extra machines, extra messages and often special hardware. Judge each case, then read on.</p>
+<p><b>Buy it when nobody is in charge</b>, as with strangers on a blockchain, or when a wrong answer could kill, as on an aircraft.</p>
+<p><b>Skip it inside one company.</b> A server you own is the authority: whatever a browser claims, the server decides. And the votes only help while most machines are honest. A bug you shipped everywhere, or an intruder who can open every machine the same way, turns all of them into liars together.</p>
+</div>
+<div class="stage" data-sim="worth"></div>
+</div>
+<div class="beat ">
+<div class="say">
+<h3>Small lies are worth catching</h3>
+<div class="true"><b>It happened</b>In July 2008 Amazon S3 was down for hours. A handful of internal messages had one flipped bit each. They were still readable, so servers believed them and passed them on. It was an accident, and nobody was attacking.</div>
+<p><b>What was missing there was a checksum, and no vote was needed.</b> A few cheap questions catch most accidents, though not a determined liar:</p>
+<ul><li><b>Is this what was sent?</b> TCP has a checksum, but a weak one, and some damage slips through. Put your own in the message or the file, or use TLS, which notices any change.</li>
+<li><b>Does it make sense?</b> A quantity of minus four doesn’t. Neither does a name of two gigabytes. Check ranges, cap sizes before you set memory aside, and escape text so that it can’t turn into a database command or a script (SQL injection and cross-site scripting). Anything public needs all of this. Internal services should do at least the basics.</li>
+<li><b>Do the others agree?</b> A time server can be hours out and sound sure of itself. Ask several, and keep the range that most of them share.</li></ul>
+<p>Drag the bells to see the last one work.</p>
+</div>
+<div class="stage" data-sim="bells5"></div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Fencing stops honest machines that are out of date. Stopping liars takes more than two thirds honest and a lot of extra messages, so inside your own data centre you normally assume honesty and guard against small corruption instead.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="study" data-title="The study" data-mins="7" data-core="1" data-gist="say what can break, then what can’t." aria-labelledby="h-study">
+<header class="door">
+<div class="pic" data-scene="study"></div>
+<div class="txt">
+<h2 id="h-study" tabindex="-1">The study</h2>
+<p class="asks">How do you promise that something is correct when anything can break?</p>
+<p class="meta">About 7 minutes.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Choose your assumptions</h3>
+<p>No algorithm survives everything. So say up front which faults you are planning for. That list is a <dfn>system model</dfn>. It has two halves: what you assume about timing, and how you think machines fail.</p>
+<p>Pick one of each and see which nights your algorithm must survive. A good model rules out as much as it can without ruling out things that really happen.</p>
+<p>The point of a model is that you can then <b>prove things</b>. “This works as long as at least three of the five machines are up” is a promise someone can check. “This usually works” isn’t.</p>
+<p>For most servers the useful choice is <dfn>partially synchronous</dfn> with <dfn>crash-recovery</dfn>: usually on time, now and then not at all, and machines that come back after a crash with their disk intact and their memory gone.</p>
+</div>
+<div class="stage" data-sim="models"></div>
+</div>
+<div class="beat solo">
+<div class="say wide">
+<h3>The assumptions, side by side</h3>
+<div class="tables">
+<table class="cards"><thead><tr><th scope="col">Timing model</th><th scope="col">What it says</th><th scope="col">Does it fit?</th></tr></thead><tbody>
+<tr><td><b>Synchronous</b></td><td data-l="What it says">Delays, pauses and clock error may exist, but each has a known ceiling they never pass.</td><td data-l="Does it fit?">Not on ordinary servers. This is the pacemaker’s world.</td></tr>
+<tr><td><b>Partially synchronous</b></td><td data-l="What it says">Those ceilings hold most of the time. Now and then something breaks through them by any amount, for a while.</td><td data-l="Does it fit?">Yes. This is your data centre on a normal week.</td></tr>
+<tr><td><b>Asynchronous</b></td><td data-l="What it says">Nothing may be assumed about time. The algorithm has no clock, so it has no timeouts.</td><td data-l="Does it fit?">Safe but very strict. Some algorithms can live here, but not many.</td></tr></tbody></table>
+<table class="cards"><thead><tr><th scope="col">Failure model</th><th scope="col">What a broken machine does</th><th scope="col">Does it fit?</th></tr></thead><tbody>
+<tr><td><b>Crash-stop</b></td><td data-l="What it does">Stops, and never comes back.</td><td data-l="Does it fit?">Simple, but real machines reboot.</td></tr>
+<tr><td><b>Crash-recovery</b></td><td data-l="What it does">Stops, and may return at any time. The disk survived, the memory didn’t.</td><td data-l="Does it fit?">Yes, for most services.</td></tr>
+<tr><td><b>Degraded</b></td><td data-l="What it does">Keeps running, too slowly or only in part.</td><td data-l="Does it fit?">All too common. See below.</td></tr>
+<tr><td><b>Byzantine</b></td><td data-l="What it does">Anything at all, including lies.</td><td data-l="Does it fit?">Aircraft, blockchains. Seldom your cluster.</td></tr></tbody></table>
+</div>
+</div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Neither dead nor well</h3>
+<p>Take eight servers behind a load balancer. One of them now needs four seconds for what used to take forty milliseconds. It still passes the health check, which only asks “are you there?”. So it keeps its place, and one customer in eight waits.</p>
+<p>This is a <dfn>grey failure</dfn>, also called a limping node or fail-slow. <b>It’s often worse than a crash.</b> A crashed server is replaced in seconds. Nobody replaces one that says it’s fine.</p>
+<p>The causes are dull: a tired disk, a hot processor, a network card that has dropped to a crawl, a program so short of memory that it does nothing but clean. Or the process is only partly alive. The thread that refreshes prices died last Tuesday, and the thread that answers health checks is in excellent shape.</p>
+<div class="beyond"><b>Brought in from outside</b>Make the health check do a small piece of the real work, such as one query with a time limit, and compare each server’s response times with its neighbours’.</div>
+</div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Point at the moment it broke</h3>
+<p>An algorithm is <b>correct</b> if it keeps its promises in every situation the model allows. So you need to write the promises down, as exactly as you would write a test. Here are three for the key cabinet:</p>
+<ul><li><b>One at a time:</b> nobody is given the key while someone else holds it.</li><li><b>No surprises:</b> the key only goes to someone who is waiting for it.</li><li><b>Nobody forgotten:</b> if you ask and don’t crash, you get the key eventually, as long as the others give it back.</li></ul>
+<p>The first two are <dfn>safety</dfn> properties. When one breaks you can put a finger on the exact moment, and it can’t be undone. The third is a <dfn>liveness</dfn> property. It may not hold yet, but it still could. Listen for “eventually” or “sooner or later”. That is how such promises are usually worded, eventual consistency included.</p>
+<p>Which kind is the promise about key numbers, that each new one is higher than all the earlier ones? Safety: a repeated number has a time and a place.</p>
+<p>“Nothing bad happens” and “something good happens in the end” is the short version. The finger test is the exact one. Read each record and point.</p>
+</div>
+<div class="stage" data-sim="judge"></div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Why bother splitting them?</h3>
+<p>Because you can ask for different things. <b>Safety must hold always</b>, even if every machine crashes and the network is on fire. Giving no answer is allowed. A wrong answer isn’t.</p>
+<p><b>Liveness gets conditions</b>: you’ll be answered <i>if</i> most machines are up and <i>once</i> the network recovers. Partial synchrony promises just that, since every bad spell ends sometime.</p>
+<p><b>Both hold only inside the model, and life is untidier.</b> Latch and Hinge both want to be in charge, each votes for themselves, and the attic has the third vote. At 21:00 it votes for Hinge and saves that to disk. At 21:05 the disk dies and is swapped for an empty one. At 21:06 the attic, which remembers nothing, votes for Latch. Now both have two votes of three. Crash-recovery assumes that disks survive, so no proof covered this night.</p>
+<p>You could write a stricter model in which disks sometimes vanish. People do, and it is harder to reason about. Real programs also need a branch for the thing that “can’t happen”: a machine that finds its disk empty should refuse to vote and call for help, even if that only means stopping with a loud message.</p>
+<p>The model is still worth having. It cuts endless possible trouble down to a list short enough to think about.</p>
+</div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Write down what can go wrong (the system model), then what must stay true. Safety promises must hold through everything on that list. Liveness promises can wait until the trouble has passed.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="workshop" data-title="The workshop" data-mins="7" data-core="0" data-gist="try every possible night." aria-labelledby="h-workshop">
+<header class="door">
+<div class="pic" data-scene="workshop"></div>
+<div class="txt">
+<h2 id="h-workshop" tabindex="-1">The workshop</h2>
+<p class="asks">How do you find a bug that appears once in ten thousand nights?</p>
+<p class="meta">About 7 minutes. Full tour only.</p>
+<div class="row"><button type="button" class="btn line know"><span>I know this, test me</span></button></div>
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat ">
+<div class="say">
+<h3>Try every possible night</h3>
+<p>A few machines, a few messages, and the number of possible orderings is enormous. You won’t think of the bad one. A <dfn>model checker</dfn> doesn’t need to think. You describe the design in a small language such as <dfn>TLA+</dfn>, Gallina or FizzBee, state what must always be true (an <dfn>invariant</dfn>), and it tries everything.</p>
+<p>This one is real. It takes the rules of the key cabinet and walks through every order of taking, sleeping, waking, writing and delivering. If anything tears the ledger, it gives you the shortest way there.</p>
+<p>Notice the limits you set. Real systems have endless states, so you cap the steps or simplify the model. A bug that needs more steps than you allowed goes unseen. For complete certainty you need a mathematical proof, which is much harder work.</p>
+</div>
+<div class="stage" data-sim="checker"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>One seed, one night</h3>
+<p>A model isn’t your code, and the two can drift apart. <dfn>Deterministic simulation testing</dfn> (DST) runs the real code in a pretend world where the network, disk, clocks and scheduling are all driven by one random number, the seed.</p>
+<p>Run a few hundred nights. When one fails, keep its seed. Run that seed again and the same failure comes back, step for step.</p>
+<p>Then switch to real chance and try to replay a failure. That’s what debugging production feels like.</p>
+</div>
+<div class="stage" data-sim="seeds"></div>
+</div>
+<div class="beat solo">
+<div class="say wide">
+<h3>Four tools, side by side</h3>
+<table class="cards"><thead><tr><th scope="col">Tool</th><th scope="col">What it runs</th><th scope="col">Good at</th><th scope="col">Weak at</th></tr></thead><tbody>
+<tr><td><b>Proof</b></td><td data-l="What it runs">Maths about the algorithm</td><td data-l="Good at">Covering every case</td><td data-l="Weak at">Hard to do. Says nothing about bugs in your code</td></tr>
+<tr><td><b>Model checking</b></td><td data-l="What it runs">A small description</td><td data-l="Good at">Design bugs nobody would imagine</td><td data-l="Weak at">Bounded. Can fall out of step with the code</td></tr>
+<tr><td><b>Fault injection</b></td><td data-l="What it runs">The real system, being broken on purpose</td><td data-l="Good at">Finding what really happens when a process is paused or a cable goes</td><td data-l="Weak at">Hard to repeat exactly</td></tr>
+<tr><td><b>DST</b></td><td data-l="What it runs">The real code in a fake world</td><td data-l="Good at">Replays, and years of trouble in hours</td><td data-l="Weak at">You must control every source of chance</td></tr></tbody></table>
+</div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Which one would you reach for?</h3>
+<p><b>You have a design and no code yet.</b> Model-check it. The teams behind CockroachDB, TiDB and Kafka have caught bugs this way. Even published designs can fail: with TLA+, researchers showed that one vague passage about viewstamped replication, a well-known way to keep copies in step, could be read in a way that loses data. Later, when the code exists, it can drift away from the model. Some teams record what the real program does and check that the model allows each step. That takes extra work inside the program.</p>
+<p><b>You have a running system, and you didn’t write most of it.</b> Break it from the outside. One script decides what to break and when. Small scripts on each machine pause a process with <code>kill -STOP</code>, take away a disk with <code>umount</code>, or block traffic with firewall rules. <dfn>Jepsen</dfn> packages all that and has embarrassed many well-known databases. Doing it in production, with limits and with people watching, is <dfn>chaos engineering</dfn>. The best-known tool, Netflix’s Chaos Monkey, switches off servers in office hours, when the people who can fix things are at their desks.</p>
+<p><b>You’re starting something new.</b> Design it for DST. You can take control of chance at three depths:</p>
+<ul><li><b>In your own code.</b> Every call to a clock, a disk or the network goes through one layer that you can swap for a fake. That is easy on the first day and painful in the third year. FoundationDB and TigerBeetle did it on the first day.</li><li><b>In the language runtime.</b> You leave your code alone and replace what runs it, so that tasks take turns in an order you choose. In Rust, MadSim takes the place of Tokio. For Go, one team had to patch the language runtime itself.</li><li><b>Under everything.</b> Antithesis runs whole systems inside a special virtual machine in which even the clock is predictable, so the software needs no changes.</li></ul>
+<p>With a fake clock, a ten second timeout takes no time at all, so you can cover a great many nights. Antithesis is also choosy: when a run does something unusual, it branches there and explores several futures from that point.</p>
+<p><b>You have an afternoon.</b> Try <dfn>property-based testing</dfn> or <dfn>fuzzing</dfn>. You state what must hold and let random inputs look for a counterexample.</p>
+<p>Careful teams combine them, because a model finds holes in the idea and tests find holes in the code. Amazon Web Services, FoundationDB and TigerBeetle are known for it.</p>
+</div>
+</div>
+<div class="beat solo long">
+<div class="say wide pair">
+<h3>Keep the input, skip the output</h3>
+<div class="prose">
+<p>Nearly every trouble in this house comes from chance: which message is late, who sleeps, which clock jumps. Take chance away and hard things turn simple. <b>If the same input always gives the same result, you can keep the input and make the result again whenever you need it.</b></p>
+<p>You’ll meet that trick in places that seem unrelated.</p>
+<p>It takes care. After you’ve replaced clocks, network and random numbers, chance can still creep in. Some languages loop over a hash map in a different order each run, and a program doesn’t run out of memory or stack at the same point every time.</p>
+</div>
+<table class="cards"><thead><tr><th scope="col">Keep this</th><th scope="col">Run it again to get</th><th scope="col">Known as</th></tr></thead><tbody>
+<tr><td><b>One random seed</b></td><td data-l="To get">The failing test, step for step</td><td data-l="Known as">Deterministic simulation</td></tr>
+<tr><td><b>One ordered list of commands</b></td><td data-l="To get">The same data on each machine</td><td data-l="Known as">State machine replication</td></tr>
+<tr><td><b>A log of what happened</b></td><td data-l="To get">Today’s view of the data, or a new view nobody had thought of</td><td data-l="Known as">Event sourcing</td></tr>
+<tr><td><b>The results of the steps already done</b></td><td data-l="To get">A long job, back at the line where it crashed</td><td data-l="Known as">Workflow engines (durable execution)</td></tr></tbody></table>
+</div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>Check the design by trying every order of events in a small model. Test the real code by breaking things around it. If you control every source of chance, any failure can be replayed exactly.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+
+<section class="room" id="roof" data-title="The roof" data-mins="8" data-core="1" data-gist="seven choices, one storm." aria-labelledby="h-roof">
+<header class="door">
+<div class="pic" data-scene="roof"></div>
+<div class="txt">
+<h2 id="h-roof" tabindex="-1">The roof</h2>
+<p class="asks">Can you keep the whole house standing until dawn?</p>
+<p class="meta">About 8 minutes.</p>
+
+</div>
+</header>
+<p class="left-out" hidden></p>
+<div class="inner">
+<div class="testout ask" hidden></div>
+<div class="beat solo storm7">
+<div class="say">
+<h3>Keep the house standing until dawn</h3>
+<p>You run the booking system for a small chain of theatres. Several servers, one shared list of seats, and a storm on the way. Make seven choices with the candles you have, then let the night run.</p>
+<p>Each hour brings a fault you’ve met in the house. Read what your choices did, change them, and run it again. There is more than one good night, but not many.</p>
+</div>
+<div class="stage" data-sim="finale"></div>
+</div>
+<div class="beat flip">
+<div class="say">
+<h3>Tickets from the morning after</h3>
+<p>Now the other direction. Here are reports from people who don’t know what went wrong. Name the cause.</p>
+</div>
+<div class="stage" data-sim="cases"></div>
+</div>
+<div class="beat solo">
+<div class="say wide">
+<h3>If somebody asks you in an interview</h3>
+<p>Answer out loud first, then open the box. Each answer is about thirty seconds of talking. (These are ours. The book has no interview questions.)</p>
+<div class="asks6">
+<details><summary>“Your service calls another one and times out. What do you do?”</summary><p>I don’t know whether the work happened, and I say so. If the call only reads, I retry with growing, slightly random pauses. If it changes something, I send a unique ID with every attempt so the other side can recognise a repeat. After a few tries I stop and either report an error or park the job, because endless retries make an overloaded server worse.</p></details>
+<details><summary>“How would you pick the timeout?”</summary><p>From measurements. I look at how long real calls take over days, including the slow tail, and set the limit a little above that. Shorter means quicker detection and more healthy machines blamed. If blaming one moves its load to the others, I lean towards patience, or use a detector that adapts.</p></details>
+<details><summary>“We use a Redis lock so only one worker runs. Is that safe?”</summary><p>It depends on what two workers would cost. For saving effort, it’s fine. For correctness it isn’t enough: a worker can pause, lose the lock and carry on. I would have the storage check a number that grows with every lock, or use a conditional write.</p></details>
+<details><summary>“Why not order events by timestamp?”</summary><p>Two machines’ clocks differ by milliseconds at best and can be far worse without any warning. A write from a slow clock looks old and gets thrown away. I would let one leader or database number the events, or use logical clocks. Timestamps are fine for people to read.</p></details>
+<details><summary>“Why three or five nodes, and not two or four?”</summary><p>Decisions need more than half. Two nodes can’t lose any. Three can lose one and so can four, so the fourth adds cost and no safety. Five can lose two, which lets you survive a failure during maintenance.</p></details>
+<details><summary>“What’s the difference between safety and liveness?”</summary><p>If a safety promise breaks, I can point at the moment it happened, and it can’t be undone. A liveness promise says something will happen eventually. In an outage I give up liveness for a while and never safety: the system may stop answering, but it may not answer wrongly.</p></details>
+</div>
+</div>
+</div>
+<div class="beat solo long">
+<div class="say long">
+<h3>Did you need the house at all?</h3>
+<p><b>Start from one machine and make somebody argue you off it.</b> Today’s servers are large. A database that lives inside your program, such as SQLite, has no corridor in which to lose anything. If your job fits, most of tonight simply never happens.</p>
+<p>Three arguments should win:</p>
+<ul><li>“It has to stay up while a machine dies or restarts.”</li><li>“Our users live far apart, and each of them needs a quick answer.”</li><li>“The work no longer fits.”</li></ul>
+<p>The reward is a service that can outlive every one of its parts. The usual way to spoil that is to push one bad setting to all of them at once.</p>
+<p>You could buy your way out of some of the trouble with reserved networks and real-time systems. Few people do, because hardware that waits idle costs more than careful software.</p>
+<p>You don’t have to write all of that software either. A well-tested database already contains the votes, the tokens and the timeouts. What’s left for you is to know what to ask of it, and which of your own calls still cross a corridor.</p>
+</div>
+</div>
+
+<div class="exit">
+<div class="take" role="note" aria-label="Takeaway"><h3>Carry this out with you</h3><p>If one machine can do the job, use one. If you need to survive its loss, be close to users everywhere, or outgrow it, then plan for silence, wrong clocks and long naps, and let a majority decide.</p></div>
+<div class="ask"><h3>Before you leave</h3><div class="ask-body"></div></div>
+</div>
+<nav class="onward" aria-label="Next room"></nav>
+</div>
+</section>
+<section id="notes" class="notes" aria-labelledby="h-notes" hidden>
+<div class="inner">
+<h2 id="h-notes" tabindex="-1">Notes from the house</h2>
+<p class="lede">The whole house in two minutes. Read it before an interview or a design review.</p>
+<p class="lede" id="owed" hidden></p>
+<div class="sheet">
+<section><h3><a href="#hall">The front hall</a></h3><ul><li>Partial failure: some of the work happened, some didn’t, and it changes from run to run.</li><li>Requests per day × chance per request = how often it happens. Do this sum in every design.</li><li>If losing a node is survivable, rolling upgrades come free.</li></ul></section>
+<section><h3><a href="#corridor">The moth corridor</a></h3><ul><li>No reply means unknown: lost request, dead node, paused node, queue, lost reply, slow reply.</li><li>A retry can do the work twice. Make it safe to repeat.</li><li>A TCP acknowledgement comes from the kernel. Only the application can say “done”.</li></ul></section>
+<section><h3><a href="#storm">The storm window</a></h3><ul><li>Faults can be partial (A and C can’t talk, B reaches both) or one way.</li><li>Quick signs: connection refused, a crash script, the switch, ICMP unreachable. None is guaranteed.</li><li>Handling a fault can mean showing an error, as long as you recover after it.</li></ul></section>
+<section><h3><a href="#waiting">The waiting room</a></h3><ul><li>Short timeout: false alarms and double work. Long timeout: slow detection.</li><li>Longest trip out + longest job + longest trip back would be a perfect timeout, if any of the three had a hard limit.</li><li>Declaring slow nodes dead under load can cascade. Measure, or use a detector that scores suspicion (Phi Accrual).</li></ul></section>
+<section><h3><a href="#stair">The narrow stair</a></h3><ul><li>Delay is mostly queueing: sender, switch, VM, operating system.</li><li>Waiting time shoots up when a link is nearly full.</li><li>UDP when late data is worthless, TCP when every byte counts.</li></ul></section>
+<section><h3><a href="#telephone">The telephone nook</a></h3><ul><li>Circuit: reserved, bounded delay, wasteful. Packets: shared, unbounded delay, cheap.</li><li>Threads on cores and VMs on hosts make the same trade.</li><li>Bounded delay is possible. It just costs more than most will pay.</li></ul></section>
+<section><h3><a href="#clocks">The clock gallery</a></h3><ul><li>How long: monotonic. What time: time of day, in UTC.</li><li>Drift = ppm ÷ 1,000,000 × seconds since sync. 200 ppm is about 17 s a day.</li><li>Clock faults are silent. Monitor offsets and remove nodes that stray.</li></ul></section>
+<section><h3><a href="#book">The guest book</a></h3><ul><li>LWW keeps the biggest timestamp, which may not be the latest write.</li><li>Timestamps can’t tell “after reading” from “at the same time”. Version vectors can.</li><li>Logical clocks count events, so replies always outrank what they answer.</li></ul></section>
+<section><h3><a href="#observatory">The observatory</a></h3><ul><li>A clock reading is a range: source error + trip + drift since sync.</li><li>Ranges that don’t overlap have a certain order.</li><li>Spanner waits out its uncertainty before showing a commit, so it pays for clocks good to about 7 ms.</li></ul></section>
+<section><h3><a href="#bedroom">The caretaker’s bedroom</a></h3><ul><li>Any thread can stop anywhere: GC, VM suspend, swap, slow disk, stop signal, busy host.</li><li>Check then act is unsafe across a pause, whichever clock you use.</li><li>Hard real-time removes pauses, at a high price.</li></ul></section>
+<section><h3><a href="#parlour">The parlour</a></h3><ul><li>Decide by quorum, normally more than half. There is only ever one majority.</li><li><code>2f + 1</code> nodes survive <i>f</i> crashes. Even sizes buy nothing.</li><li>Declared dead by the quorum? Step down, however healthy you feel.</li></ul></section>
+<section><h3><a href="#cabinet">The key cabinet</a></h3><ul><li>Leases expire so others can take over. Old holders may not notice.</li><li>Fencing token: number each lease, and the storage refuses smaller numbers.</li><li>A conditional write (“only if unchanged since I read it”) stops accidental overwriting without a lock service.</li></ul></section>
+<section><h3><a href="#dining">The dining room</a></h3><ul><li>Byzantine: a node may say anything. Needs <code>3f + 1</code> nodes for <i>f</i> liars.</li><li>Worth it in aircraft and between parties who don’t trust each other. Rarely inside one company.</li><li>Always worth it: checksums, input checks, several time servers.</li></ul></section>
+<section><h3><a href="#study">The study</a></h3><ul><li>Usual model: partially synchronous, crash-recovery.</li><li>Safety: you can point at the moment it broke. Must always hold.</li><li>Liveness: “eventually”. May depend on the network coming back.</li><li>Watch for grey failures: alive, useless, and still in rotation.</li></ul></section>
+<section><h3><a href="#workshop">The workshop</a></h3><ul><li>Model checker: every order of events, in a small model, within limits.</li><li>Fault injection: break the real thing and watch.</li><li>DST: real code, fake world, one seed. Every failure replays.</li></ul></section>
+<section><h3><a href="#roof">The roof</a></h3><ul><li>One machine if you can.</li><li>Go distributed for fault tolerance, for low delay in many places, or for scale.</li><li>Interview opener: “what happens if this call gets no answer?”</li></ul></section>
+<section><h3>Five questions for any design</h3><ol><li>If this call gets no answer, what do we do, and is it safe to do twice?</li><li>Which decisions compare clocks from two machines?</li><li>If a process sleeps for a minute right here, what does it break when it wakes?</li><li>Who decides that a node is dead, and how many must agree?</li><li>Have we caused each of these faults on purpose?</li></ol></section>
+</div>
+<div class="row"><button type="button" class="btn line" data-print><span>Print these notes</span></button><a class="btn" href="#house"><span>Back to the house</span></a></div>
+</div>
+</section>
+</main>
+<dialog id="rooms" aria-labelledby="h-rooms"><div class="in">
+<h2 id="h-rooms">Rooms</h2>
+<ol class="list"><li><a href="#hall" data-room-link="hall"><span>The front hall</span><small>6 min</small></a></li><li><a href="#corridor" data-room-link="corridor"><span>The moth corridor</span><small>7 min</small></a></li><li><a href="#storm" data-room-link="storm"><span>The storm window</span><small>6 min</small></a></li><li><a href="#waiting" data-room-link="waiting"><span>The waiting room</span><small>8 min</small></a></li><li><a href="#stair" data-room-link="stair"><span>The narrow stair</span><small>5 min</small></a></li><li><a href="#telephone" data-room-link="telephone"><span>The telephone nook</span><small>4 min</small></a></li><li><a href="#clocks" data-room-link="clocks"><span>The clock gallery</span><small>8 min</small></a></li><li><a href="#book" data-room-link="book"><span>The guest book</span><small>5 min</small></a></li><li><a href="#observatory" data-room-link="observatory"><span>The observatory</span><small>5 min</small></a></li><li><a href="#bedroom" data-room-link="bedroom"><span>The caretaker’s bedroom</span><small>7 min</small></a></li><li><a href="#parlour" data-room-link="parlour"><span>The parlour</span><small>4 min</small></a></li><li><a href="#cabinet" data-room-link="cabinet"><span>The key cabinet</span><small>7 min</small></a></li><li><a href="#dining" data-room-link="dining"><span>The dining room</span><small>6 min</small></a></li><li><a href="#study" data-room-link="study"><span>The study</span><small>7 min</small></a></li><li><a href="#workshop" data-room-link="workshop"><span>The workshop</span><small>7 min</small></a></li><li><a href="#roof" data-room-link="roof"><span>The roof</span><small>8 min</small></a></li></ol>
+<fieldset class="pace"><legend class="sr">Choose a pace</legend>
+<div class="way"><input type="radio" name="pace-b" value="quick" data-pace aria-label="Quick pass"><b>Quick pass, about <i data-quick-min style="font-style:normal">57</i> minutes</b><span>Ten rooms: what every backend developer should know. Leaves out real-world network faults, queueing, reserved lines, clock ranges, liars and testing tools. Their short versions are in the notes.</span></div>
+<div class="way"><input type="radio" name="pace-b" value="full" data-pace checked aria-label="Full tour"><b>Full tour, about <i data-full-min style="font-style:normal">100</i> minutes</b><span>All sixteen rooms, four to eight minutes each. Stop anywhere, and the house remembers the spot.</span></div>
+</fieldset>
+<div class="row" style="margin-top:20px"><button type="button" class="btn" data-close><span>Close</span></button><a class="btn quiet" href="../../index.html"><span>All chapters</span></a><button type="button" class="btn quiet" id="wipe"><span>Forget my progress</span></button></div>
+</div></dialog>
+<footer>
+<nav aria-label="Site"><a href="../../index.html">All chapters</a><a href="#house">The house</a><a href="#notes">Notes</a><a href="../08-transactions/index.html">Previous: Transactions</a><a href="../10-consistency-consensus/index.html">Next: Consistency and Consensus</a></nav>
+<p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+<p>This house covers chapter 9, The Trouble with Distributed Systems. Boxes marked “Brought in from outside” and “It happened” go beyond it.</p>
+</footer>
+<script src="js/models.js"></script>
+<script src="js/core.js"></script>
+<script src="js/art.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/sims-network.js"></script>
+<script src="js/sims-time.js"></script>
+<script src="js/sims-truth.js"></script>
+<script src="js/sims-proof.js"></script>
+<script src="js/finale.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

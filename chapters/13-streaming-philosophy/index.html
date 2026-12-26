@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Some Assembly Required: build a database from streams</title>
+<meta name="description" content="Take a database apart into fifteen numbered parts and wire them back together as a stream of changes. A free, hands-on guide to derived data, end-to-end correctness, integrity and auditing.">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 7v14l-12 7-12-7V9z' fill='%23fff' stroke='%230e1a44' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M16 16l12-7v14l-12 7z' fill='%231f35e0' stroke='%230e1a44' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M4 9l12 7v14' fill='none' stroke='%230e1a44' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Sofia+Sans+Extra+Condensed:wght@600;800;900&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="labs.css">
+</head>
+<body data-view="cover">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <a class="home" href="../../index.html"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>All chapters</span></a>
+  <h1><a href="#/">Some Assembly Required</a></h1>
+  <span class="top-now" id="topNow"></span>
+  <button type="button" class="btn quiet" id="indexBtn" aria-expanded="false" aria-controls="index">Parts list</button>
+</header>
+<nav class="index" id="index" aria-label="Sheets">
+  <div class="index-head"><a class="index-home" href="#/">Cover</a><button type="button" class="btn quiet" id="indexClose">Close</button></div>
+  <div class="count"><span data-count></span><i data-bar></i></div>
+  <ol id="indexList"></ol>
+  <a class="index-cheat" href="#/cheat">Cheat sheet</a>
+  <fieldset class="pace"><legend>Pace</legend><label><input type="radio" name="pace-i" value="quick"><span>Quick</span></label><label><input type="radio" name="pace-i" value="full"><span>Full</span></label></fieldset>
+  <button type="button" class="linkish" data-wipe>Reset my progress</button>
+  <a class="index-out" href="../../index.html">All chapters</a>
+</nav>
+<main id="main">
+<section id="cover" class="cover" aria-labelledby="coverT">
+  <div class="cv-text">
+    <h2 id="coverT" tabindex="-1">This is a database. Pull it apart.</h2>
+    <p class="lead">Inside are a log, some indexes, some caches and a few promises. This manual shows you how to run each one as a separate part, connect them with a stream of changes, and keep the results right when things break.</p>
+  </div>
+  <div class="cv-machine">
+    <div id="machine"></div>
+    <div class="pull"><label for="pull">Closed</label><input type="range" id="pull" min="0" max="100" value="100" aria-label="Pull the machine apart"><span aria-hidden="true">Apart</span></div>
+    <p class="hint">Slide to open or close it. Each number is a sheet, and the parts turn blue as you fit them.</p>
+  </div>
+  <div class="cv-start">
+    <fieldset class="pace big"><legend>How much time do you have?</legend>
+      <label><input type="radio" name="pace-c" value="quick"><span><b>Quick build</b><small id="mQuick"></small></span></label>
+      <label><input type="radio" name="pace-c" value="full"><span><b>Full build</b><small id="mFull"></small></span></label>
+    </fieldset>
+    <a class="btn main go" id="go" href="#/1">Start with sheet 1</a>
+    <p class="left" id="left"></p>
+  </div>
+  <div class="cv-more">
+    <div class="cv-guide"><div class="cv-cotter" data-cotter="wave"></div><p><strong>Meet Cotter</strong>, a split pin. In a real machine it stops a nut from working loose. Here it turns up when there is something to tighten, and it wears a hard hat when you should be careful.</p></div>
+    <div><h3>Before you start</h3><p>You need some everyday backend experience: HTTP, a bit of SQL, a cache. Every other term is explained the first time it appears. Each sheet starts with something to operate and ends with one sentence to keep.</p></div>
+    <div><h3>If you pick the quick build</h3><p>It covers the core ideas. <span id="skips"></span> You can change pace at any time, and nothing is ever locked.</p></div>
+  </div>
+  <div class="cv-parts"><h3>What is in the box</h3><ol id="partsList"></ol></div>
+</section>
+
+<section class="sheet" id="s1" data-n="1" data-min="7" aria-labelledby="h1" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">1</div>
+    <div class="sh-title">
+      <h2 id="h1" tabindex="-1">Why do two copies of the same data drift apart?</h2>
+      <p class="lead">Because nobody was in charge of the order. Put one log in charge and every copy can follow it.</p>
+      <div class="sh-meta" data-meta="1"></div>
+    </div>
+    <div class="sh-part" data-part="1"></div>
+  </header>
+  <div class="setup"><p>Spanner Lane Tool Library lends drills and ladders to its neighbours. It stores each hire price twice: in <strong>Records</strong>, the main database, and on the <strong>Board</strong>, a separate store that powers the search page.</p>
+  <p>Ines and Tobi change the price of the same drill at the same moment. The app writes each change to both stores. You are the network, so you decide which message lands next.</p></div>
+  <div class="lab" data-lab="race">
+    <div class="lab-head"><h3>Four messages, any order</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Tap the envelopes one at a time to deliver them. Find an order that leaves the two stores showing different prices. Then switch to "Write to a log first" and try to do it again.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Refreshing never repairs the first setup. Each store obeyed its own arrival order, and both think they are right.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Two writes, two orders, two truths</h3>
+      <p>The app did a <strong>dual write</strong>: it saved the same change in two places, one after the other. Nothing crashed. Records happened to hear Tobi last, the Board happened to hear Ines last, and each store kept the last thing it heard.</p>
+      <p>That is what makes this bug nasty. There is no error in any log and no moment when things "catch up". The stores disagree until a person notices. You have probably shipped a version of it: save to the database, then update Redis or the search index in the next line of code.</p>
+      <p>Crashes open a second way in. If the app dies after the first write and before the second, one store has the change and the other never hears of it. Order had nothing to do with it, and the result is the same: two answers, no error.</p>
+      <h3>Give the ordering job to one place</h3>
+      <p>The fix is to send every change through <strong>one thing that decides the order</strong>, and have every copy apply changes in that order. The order itself can be arbitrary. What matters is that there is only one.</p>
+      <p>There are two common ways to get such an ordered list:</p>
+      <ul>
+        <li><strong>Change data capture (CDC).</strong> You keep writing to your main database as usual. A tool reads the changes it commits, in commit order, and publishes them as a stream.</li>
+        <li><strong>Event sourcing.</strong> The app writes facts such as "price set to 6 by Tobi" to an append-only log, and even the main tables are built from it.</li>
+      </ul>
+      <p>You do not have to agonise over the choice. Both end in the same place: one list, in one order. If each copy starts empty, applies the same changes in the same order and uses code that always gives the same answer, the copies must end up the same. That trick has a name, <strong>state machine replication</strong>, and it is how many replicated databases work inside.</p>
+      <p>It also makes failures dull. If a copy crashes halfway, it goes back a few entries and carries on. That is safe when applying an entry twice gives the same result as applying it once.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>System of record</dt><dd>The place a fact is written first. If two copies disagree, this one is right.</dd><dt>Derived data</dt><dd>Anything you could delete and rebuild from the system of record: indexes, caches, reports, search.</dd><dt>Log</dt><dd>An append-only list with numbered entries. New ones go on the end and old ones never change.</dd><dt>Idempotent</dt><dd>Safe to repeat. Setting a price to 6 is idempotent. Adding 6 to it is not.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>If any code path still writes to the Board directly, the guarantee is gone. The log has to be the only way in.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>Why keep a second store at all?</h3>
+      <p>Because four people ask the library about the same tile saw, and no single product answers all four well.</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Who asks</th><th scope="col">A tool that serves them well</th><th scope="col">What that tool is bad at</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The counter: "Is it ours, and who has it?"</th><td>PostgreSQL</td><td>Guessing what someone meant by "that wet cutting thing"</td></tr>
+          <tr><th scope="row">A member with a half-remembered name</th><td>A search engine</td><td>Being the only copy of anything</td></tr>
+          <tr><th scope="row">The home page, on every single visit</th><td>Redis</td><td>Holding more than fits in memory</td></tr>
+          <tr><th scope="row">The treasurer, once a year, about ten years of loans</th><td>A data warehouse</td><td>Fetching one saw quickly</td></tr>
+        </tbody></table></div>
+      <p>The last column matters most when you choose, and no product page prints it. Bring your own question: <strong>"When would you be the wrong choice?"</strong> Sometimes one product covers two rows. PostgreSQL has text search built in, and for a few hundred tools that is plenty.</p>
+      <p>Now add a "people also borrowed" model and an email that goes out when a tool is free. One saw lives in six places. To stay sane, draw the picture: one box where the saw is <strong>written first</strong>, and an arrow to each copy from the thing it is made from. If your app has arrows to two boxes, you have found a dual write.</p>
+      <h3>Why not one big transaction across both stores?</h3>
+      <p>A <strong>distributed transaction</strong> makes several stores commit together or not at all. It aims at the same goal by a different route.</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Question</th><th scope="col">Distributed transaction</th><th scope="col">Log and derived copies</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">How do copies stay in line?</th><td>All commit at once, or none do</td><td>Each replays the same order, with safe retries</td></tr>
+          <tr><th scope="row">One store is down</th><td>Everybody waits or fails</td><td>That copy falls behind, then catches up</td></tr>
+          <tr><th scope="row">Read what you just wrote?</th><td>Usually yes, straight away</td><td>Not by default, because copies lag</td></tr>
+          <tr><th scope="row">Mixing products</th><td>Needs a shared protocol, and few speak one well</td><td>Needs only an ordered stream</td></tr>
+        </tbody></table></div>
+      <p>In practice the last row decides it. The protocol that many products share, <strong>XA</strong>, is slow and handles failures badly. If the program that runs the commit dies at the wrong moment, the stores are left waiting with their rows locked. A better protocol would help only once your database, your message queue and your search engine all spoke it, and nobody can arrange that alone. So between products from different makers, the log is the practical choice.</p>
+      <p>What you give up is reading your own write from a copy a moment later. You can buy that back in the places that need it. Sheet 13 shows how, and sheets 10 to 12 do the same for safe retries, clashing requests and changes that touch several machines.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: the outbox</h4><p>Moving an old app to a log? Write the change and an "event to publish" row in <em>one local transaction</em> in your own database. A small relay, or a CDC tool such as Debezium, then publishes those rows. You get one order without a second system in the commit.</p><p><strong>On Monday:</strong> search your code for places that save to the database and then call the cache or the search API. Each one is a dual write.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="1"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Write each fact to one place first, let that place fix the order, and build every other copy from it.</p></div>
+</section>
+
+<section class="sheet" id="s2" data-n="2" data-min="5" aria-labelledby="h2" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">2</div>
+    <div class="sh-title">
+      <h2 id="h2" tabindex="-1">What is a database made of?</h2>
+      <p class="lead">Mostly parts you already know: a log, indexes, cached results. You can run each one as a separate product.</p>
+      <div class="sh-meta" data-meta="2"></div>
+    </div>
+    <div class="sh-part" data-part="2"></div>
+  </header>
+  <div class="setup"><p>You run <code>CREATE INDEX</code> on a busy table. It takes ten minutes, people keep writing the whole time, and at the end the index is correct. How?</p></div>
+  <div class="lab" data-lab="build">
+    <div class="lab-head"><h3>Build an index on a table that will not sit still</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Press "Next stage" to move through the build. In between, add tools or change a tool's kind. Then run it again with "Skip the backlog" on and look for the damage.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Writes made during the scan are missing from the snapshot. Replaying the backlog is what makes the index true.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>One recipe, three names</h3>
+      <p>Why not simply read the table from top to bottom? Because the shop stays open. By the time you reach the last loan, the first may have been changed. So you photograph the table first (a <strong>consistent snapshot</strong>), build from the photograph, and then apply everything that happened since you pressed the button. PostgreSQL’s <code>CREATE INDEX CONCURRENTLY</code> does its own version of this, so that people can keep writing meanwhile.</p>
+      <p>Snapshot, build, catch up, keep up. You have now also learned how a <strong>new follower</strong> joins a replicated database, and how a <strong>new CDC consumer</strong> gets started. Building an index means reprocessing data you already have into a new shape.</p>
+      <h3>Features inside, products outside</h3>
+      <p>Look at what a database does for you, then at the systems people build around it. They match.</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Inside one database</th><th scope="col">The same job as a separate system</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Secondary index</th><td>A search or lookup store fed by a change stream</td></tr>
+          <tr><th scope="row">Materialized view</th><td>A stream processor that keeps a cache or summary table fresh</td></tr>
+          <tr><th scope="row">Replication log</th><td>A CDC feed or an event log such as Kafka</td></tr>
+          <tr><th scope="row">Trigger or stored procedure</th><td>Your code, running in a stream processor</td></tr>
+          <tr><th scope="row">Full-text index</th><td>Elasticsearch or another search engine</td></tr>
+        </tbody></table></div>
+      <p>Now zoom out. The nightly export behind the finance report, the job that feeds search, the script that warms the cache: each one does index maintenance, only between machines and between teams. Seen that way, a whole company runs <strong>one very large database</strong> that nobody designed as a whole. The search engine, the cache and the reporting table are its different kinds of index.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Secondary index</dt><dd>A lookup structure on a column other than the primary key, so the database can find rows without reading them all.</dd><dt>Materialized view</dt><dd>The saved result of a query, kept so you do not have to run it again.</dd><dt>Follower</dt><dd>A copy of a database that applies the leader's changes and can serve reads.</dd><dt>Snapshot</dt><dd>The data exactly as it stood at one moment, even while writes carry on.</dd><dt>Stream processor</dt><dd>A program that reads changes one after another, for as long as they keep coming, and updates something for each one.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>The machine picture has a limit. A real machine is assembled once. Here you can add a part years later and it will read the whole history to catch up.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>Two ways to join separate stores</h3>
+      <p>If no single product suits every kind of query, something has to connect the products. You can join them on the read side or on the write side.</p>
+      <div class="pair" data-fig="fedunb"></div>
+      <p><strong>Federation joins at read time.</strong> You ask one question, and a query layer collects the pieces from each store. PostgreSQL can do it with foreign data wrappers, Trino was built for it, and Hoptimator and Xorq are newer takes. The hard work hides inside that layer, which has to turn one query into several dialects. You can still go straight to a store for the things only it can do. What federation will not do is help when a <em>write</em> has to reach all three.</p>
+      <p><strong>Unbundling joins at write time.</strong> It takes the part of a database that keeps indexes in step and makes it work between products. Of the two, this is the hard one. A slow read can be repeated. A write that reached two stores out of three is a bug you get to keep. The rest of this manual is about avoiding it.</p>
+      <h3>Two ways to be simple</h3>
+      <p>Count the loans per tool, first with Unix tools and then in SQL:</p>
+<pre class="code" tabindex="0" aria-label="The same count in a Unix pipeline and in SQL"><code>cut -d, -f2 loans.csv | sort | uniq -c
+
+SELECT tool, count(*)
+  FROM loan GROUP BY tool;</code></pre>
+      <p>Both are short, and both are "simple", for opposite reasons. In the pipeline you can see every step and swap one out. You also have to think of everything yourself: what if a line is half written, or two programs append at once? In SQL you see none of the steps. The database picks a plan, uses an index if there is one, and survives a crash in the middle.</p>
+      <p>An operating system and a database both look after data and let programs work on it. Since the early 1970s they have disagreed about how much to hide. Many NoSQL stores moved back toward the Unix side, with fewer promises and more control. (The likeness has limits. One row per loan is how a table is meant to be used. One file per loan would bring many filesystems to their knees.)</p>
+      <p><strong>Unbundling wants the good half of each:</strong> small parts you can replace, joined by one common pipe, with a database's care about order and recovery.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Federated database</dt><dd>One query layer over many different stores. Also called a polystore.</dd><dt>Unbundled database</dt><dd>Separate stores kept in step by a shared stream of changes.</dd><dt>ETL</dt><dd>Extract, transform, load: a job that copies data from one system to another in a new shape.</dd></dl></div><div class="spare"><h4>Spare part: see it in PostgreSQL</h4><p><code>CREATE INDEX CONCURRENTLY</code> lets writes carry on during the build. PostgreSQL 19, released in November 2026, adds <code>REPACK (CONCURRENTLY)</code>, which rebuilds a whole table beside the live one.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="2"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Indexes, views and replicas are all copies built from other data. A database keeps them in step for you. Unbundling means doing that job across separate products.</p></div>
+</section>
+
+<section class="sheet" id="s3" data-n="3" data-min="6" aria-labelledby="h3" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">3</div>
+    <div class="sh-title">
+      <h2 id="h3" tabindex="-1">What happens when one part of the system breaks?</h2>
+      <p class="lead">With a log in the middle, only that part falls behind. With one shared transaction, everyone stops.</p>
+      <div class="sh-meta" data-meta="3"></div>
+    </div>
+    <div class="sh-part" data-part="3"></div>
+  </header>
+  <div class="setup"><p>Here is the tool library taken apart on a bench. The log is the part with entries in it. Four empty parts are waiting for cables. Wire them up, make things happen, then break something on purpose.</p></div>
+  <div class="lab" data-lab="bench">
+    <div class="lab-head"><h3>The bench</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Drag from the round socket on a part to the socket that feeds it, or tap one and then the other. Lend a few tools. Press "Break" on one part, keep lending, then repair it. Last, switch to "One shared transaction" and break it again.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> A part you plug in late still ends up right, because it reads the log from entry 1. In shared-transaction mode a broken index stops people borrowing ladders.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>The log takes the hit</h3>
+      <p>While the part was broken, the log simply kept its entries. The front desk carried on lending, the other parts carried on reading, and the repaired part picked up where it left off without missing anything. The fault stayed <strong>contained</strong>.</p>
+      <p>With one shared transaction, everyone has to say yes before anyone may continue. Put numbers on it. If each of five stores is up 99.9% of the time, a write that needs all five goes through about 99.5% of the time, which is 44 hours a year of saying no. A write that needs only the log goes through whenever the log is up, and the other four catch up later. One design <strong>multiplies</strong> outages, and the other waits them out.</p>
+      <p>So updating derived data later, rather than in the same transaction, is a deliberate choice. A database can afford to update its own index in the same step, because it all lives in one place. Across machines it gets harder.</p>
+      <p>Take an index over sharded data. Either every write has to update index entries on other shards, or every search has to ask all the shards. Both mean traffic between machines, and asynchronous updates cope with that traffic far better than a write that waits for everybody.</p>
+      <h3>Ordered log plus safe repeats</h3>
+      <p>Transactions <em>inside</em> one product are fine. Some stream processors (programs that read a log and update something for every entry) use them internally, to make sure each entry counts exactly once, and that works well. Trouble starts at the border between products written by different people. They share no standard for committing together.</p>
+      <p>An ordered log asks for much less: read entries in order, and make it safe to apply one twice. Almost any database can manage that.</p>
+      <h3>Loose coupling helps teams as well</h3>
+      <p>The search team can rebuild its index without a meeting. The reporting team can add a new consumer without touching the app. They rely on two facts and nothing else: entries stay in order, and they do not disappear. Almost anything can be written as an event, so the same agreement works for every team.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Consumer</dt><dd>A program that reads the log in order and does something with each entry.</dd><dt>Offset</dt><dd>The number of the last entry a consumer has handled. It is a bookmark.</dd><dt>Lag</dt><dd>How many entries behind the newest one a consumer is.</dd><dt>Shard</dt><dd>One slice of the data or the log, placed on its own machine.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>You corrected a loan by <em>adding</em> a correction, without editing the old entry. Log entries stay as they were written, so every consumer sees the mistake and the fix in the same order.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>When to leave the box closed</h3>
+      <p>Before you add a part, look at the bill. This is what one more store costs, whichever one you pick:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">You take on</th><th scope="col">What it looks like at your desk</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Something to learn</th><td>Its own settings, limits and upgrade notes</td></tr>
+          <tr><th scope="row">Something that fails</th><td>Its own way of filling a disk at 3 a.m.</td></tr>
+          <tr><th scope="row">A gap in time</th><td>Data that is now a little behind the first store</td></tr>
+          <tr><th scope="row">Glue in between</th><td>Code that you wrote and nobody else tests</td></tr>
+        </tbody></table></div>
+      <p>What you get for it is <strong>breadth</strong>: together the two stores can serve questions that neither could serve alone. You do not get raw speed. At the job it was tuned for, one integrated product usually beats a kit of parts, and it is easier to predict.</p>
+      <p>So wait for a real question that your current database answers badly. "We might get big" is not one. You would pay the bill today for traffic that may never come, and the design you froze for it may not suit the traffic that does.</p>
+      <p>Nor does any of this get rid of databases. A stream processor keeps its memory in one, its results are served from one, and the treasurer's ten-year question still belongs in a warehouse.</p>
+      <p>The glue does get better every year. Getting changes out of a database used to mean writing your own log reader. Now you install Debezium. The next step is not writing the consumer either: you state the query, and an engine for <strong>incremental view maintenance</strong> keeps its answer up to date, working out only what each change does to it.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Incremental view maintenance</dt><dd>Updating a saved query result from each change, without running the whole query again.</dd><dt>Kafka</dt><dd>A widely used log that many producers can write to and many consumers can read, each at its own speed.</dd></dl></div><div class="spare"><h4>Spare part: watch the lag</h4><p>Consumer lag is the first number to put on a dashboard. A steady lag of a few entries is healthy. A lag that only grows means the part is too slow. Check how long your log keeps old entries as well: a consumer that is down for longer than that has to start again from a snapshot.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="3"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> An ordered log lets each part fail, lag and recover alone. Reach for separate parts only when one product cannot cover your needs.</p></div>
+</section>
+
+<section class="sheet" id="s4" data-n="4" data-min="6" aria-labelledby="h4" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">4</div>
+    <div class="sh-title">
+      <h2 id="h4" tabindex="-1">How do you rebuild a view while people are using it?</h2>
+      <p class="lead">Build the new one beside the old one from the same history, move readers across slowly, and keep the way back open.</p>
+      <div class="sh-meta" data-meta="4"></div>
+    </div>
+    <div class="sh-part" data-part="4"></div>
+  </header>
+  <div class="setup"><p>The library's "busiest tools" board counts loans. The committee wants days out instead, because a mixer borrowed for a month matters more than a drill borrowed for an hour. That is a different calculation, so adding a column will not do.</p></div>
+  <div class="lab" data-lab="swap">
+    <div class="lab-head"><h3>Swap the board</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Choose the first draft of the new code and replay the log. Move some readers across and compare both boards with the hand count. Something is off. Move people back, fix the code and go again. Then try "Overwrite in place".</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> The old board never stopped working. The buggy draft misled only the readers you had moved, and only until you moved them back.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>History makes the change possible</h3>
+      <p>The new board asks a question nobody was asking a year ago. It could still be answered for last year, because the log kept <em>what happened</em> and not only the running totals. Running old events through new code is called <strong>reprocessing</strong>.</p>
+      <p>Think of a new column with no old values in it. That is as far as you get when the history is gone. If you still have it, last year can be recounted by rules you thought of this morning.</p>
+      <h3>Look at what it costs to go back</h3>
+      <p>The lab let you build beside the old board or overwrite it. The new code was the same either way. What differed was the price of being wrong:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Stage</th><th scope="col">Who suffers if the code is wrong</th><th scope="col">The way back</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Both boards exist, nobody reads the new one</th><td>Nobody</td><td>Delete it and replay</td></tr>
+          <tr><th scope="row">A few readers have moved</th><td>Those few</td><td>Send them back. The old board is still current</td></tr>
+          <tr><th scope="row">Most readers have moved</th><td>Most people, for a short time</td><td>The same switch</td></tr>
+          <tr><th scope="row">The old board is deleted</th><td>Everybody</td><td>Rebuild it from the log, and wait</td></tr>
+        </tbody></table></div>
+      <p>One condition is easy to miss: <strong>the old view has to keep reading the log all the way through</strong>. If it stops, the way back leads to stale data.</p>
+      <p>This changes how a team works. When going back costs one click, nobody needs a meeting to try an idea on a Tuesday afternoon, so more ideas get tried.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Reprocessing</dt><dd>Running stored history through new code to build a new result.</dd><dt>Derivation function</dt><dd>The code that turns input data into a derived view.</dd><dt>Deterministic</dt><dd>Same input, same output, every time. No clocks, no random numbers, no calls to services that may change their answer.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>Reprocessing rebuilds <em>data</em>. It must not redo <em>actions</em>. If your code also sends emails, replaying a year of events sends a year of emails. Keep side effects out of the derivation.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>Batch and stream are two speeds of one idea</h3>
+      <p><strong>Batch processing</strong> works on a finite pile of input and stops when it is done. <strong>Stream processing</strong> works on input that never ends. Batch suits rebuilding from a large history. Stream suits keeping a view fresh within seconds.</p>
+      <p>Both are at their best when the code behaves like a pure function: the output depends only on the input, the input is never changed, and there are no hidden side effects. Stream processors add one thing, which is <strong>state</strong> they remember between events and can recover after a crash. Think of the whole pipeline this way, whether the result is an index, a statistic or a machine-learning model.</p>
+      <h3>One engine for both</h3>
+      <p>Suppose you replay ten years of loans through the same code that handles today's. Three things can spoil the result, and each one tells you something the engine must be able to do:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">What goes wrong</th><th scope="col">What the engine needs</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The oldest events are no longer in the log</th><td><strong>Replay.</strong> It reads history from cheap file storage as well as from the log, through the same code</td></tr>
+          <tr><th scope="row">A worker crashes in year seven and leaves half-written totals behind</th><td><strong>Exactly-once results.</strong> Output from a failed attempt is thrown away, so the result looks as if nothing failed</td></tr>
+          <tr><th scope="row">Ten years of loans are all counted under today's date</th><td><strong>Windows by event time.</strong> A loan belongs to the day it happened, whenever you process it</td></tr>
+        </tbody></table></div>
+      <p>Do you have to rewrite your code to change engines? Not if you write it against Apache Beam. It describes the job, and a <em>runner</em> translates it for Flink or for a cloud service.</p>
+      <p>With all three in place you need only one version of your logic, a setup sometimes called the <strong>kappa architecture</strong>. Its predecessor, the <strong>lambda architecture</strong>, ran a batch system and a stream system in parallel and merged their answers. Every rule had to be written twice, and the two versions drifted apart. You will meet the name in older articles and rarely in new systems.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Bounded / unbounded</dt><dd>Input with a known end, such as a file, or input that keeps coming, such as clicks.</dd><dt>Event time</dt><dd>When the thing happened.</dd><dt>Processing time</dt><dd>When your code got round to handling it.</dd><dt>Window</dt><dd>A slice of time you group events by, such as one hour.</dd></dl></div></aside></div>
+  <div class="check" data-check="4"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Keep the history, build the new view beside the old one, and move readers gradually. Every step before the final delete can be reversed.</p></div>
+</section>
+
+<section class="sheet" id="s5" data-n="5" data-min="5" aria-labelledby="h5" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">5</div>
+    <div class="sh-title">
+      <h2 id="h5" tabindex="-1">What if one ordered log is not enough?</h2>
+      <p class="lead">Order across shards is lost by default. Mostly that is harmless. When one event caused another, you have to carry that link yourself.</p>
+      <div class="sh-meta" data-meta="5"></div>
+    </div>
+    <div class="sh-part" data-part="5"></div>
+  </header>
+  <div class="setup"><p>The library's records say the tile saw takes a 250 mm blade. Kwame measures it: 210 mm. He <strong>corrects the size</strong>, which goes into the tools log. Ines sees the new size on her screen and presses <strong>order a blade for the tile saw</strong>, which goes into the purchases log. A small program reads both logs, looks up the size and buys the blade. Blades are cut to order, and the supplier takes nothing back.</p>
+  <p>Two logs, each with its own delay. Can the program still buy the wrong blade?</p></div>
+  <div class="lab" data-lab="gate">
+    <div class="lab-head"><h3>Two logs, one consequence</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Slow down the tools log until the wrong blade is bought. Then try each fix on the same delays, and press "Run 200 random delays" to compare them.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Merging conflicts tidies up the stored record afterwards. By then the blade has been cut.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Where a single order stops working</h3>
+      <p>In its first year the library has one database with one leader. Every event passes through it, so any two events have a before and an after. Then the library grows, one sensible step at a time:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">What changes</th><th scope="col">Which events lose their order</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The phone app starts to work without signal</th><td>Your tap in the basement, and whatever happened upstairs meanwhile</td></tr>
+          <tr><th scope="row">Payments become a service with its own database</th><td>A payment, and the loan it was for</td></tr>
+          <tr><th scope="row">A branch opens abroad with its own leader, because asking the first one takes too long</th><td>Two bookings made in the two branches</td></tr>
+          <tr><th scope="row">One machine cannot take all the writes, so the log is split into shards</th><td>Any two events in different shards</td></tr>
+        </tbody></table></div>
+      <p>None of these steps is a mistake. Each one gives up a piece of the single line.</p>
+      <p>Could you buy the line back? Getting every machine to agree on one order for everything is called <strong>total order broadcast</strong>, and it is the same problem as <strong>consensus</strong>, getting several machines to settle on one decision. The usual algorithms send every event through one node at a time. Extra machines make such a log safer, and they do not make it faster.</p>
+      <h3>Often you do not need it</h3>
+      <p>If two events have nothing to do with each other, any order will do. If they concern the same thing, send them to the same shard by using that thing's ID as the key. All changes to saw 3 then stay in line.</p>
+      <p>The awkward case is the one you just ran: two events about <em>different</em> things, in different logs, where the second happened <strong>because of</strong> the first. That is a <strong>causal</strong> link, and neither log records it.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Causality</dt><dd>One event happened with knowledge of another. "I saw the new size, so I ordered."</dd><dt>Concurrent</dt><dd>Neither event knew about the other. Any order is acceptable.</dd><dt>Total order</dt><dd>Every pair of events has a defined before and after.</dd><dt>Leader</dt><dd>The one node that takes writes and decides their order.</dd></dl></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>What each repair costs you</h3>
+      <p>No single trick covers every case, and people are still researching better ones. Each of these buys you something:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Repair</th><th scope="col">How it helps</th><th scope="col">What it costs</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">One log for both</th><td>The order is simply there</td><td>Everything squeezes through one leader</td></tr>
+          <tr><th scope="row">Logical timestamps</th><td>Every event gets a number that respects cause and effect, without a central leader</td><td>Extra data on every event, and readers must hold events that arrive early</td></tr>
+          <tr><th scope="row">Name the cause</th><td>The second event says "I depend on event 41", so the reader waits for 41</td><td>You must record what the user had seen when they acted</td></tr>
+          <tr><th scope="row">Merge conflicts</th><td>State ends up right whatever the arrival order</td><td>No help with actions outside the system. You cannot merge away a blade that has been cut</td></tr>
+        </tbody></table></div>
+      <p>Notice that the buying program was really doing a <strong>join</strong>: orders on one side, tool records on the other. Any join between two streams can give a different answer depending on which side arrives first. Sheet 6 meets the same problem in another form.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Logical timestamp</dt><dd>A counter, not a clock. If A could have influenced B, A's number is lower.</dd><dt>Join</dt><dd>Combining records from two sources that share something, such as a tool ID.</dd></dl></div><div class="spare"><h4>Spare part: a cheap habit</h4><p>Put a <code>caused_by</code> field on your events: the ID of the event or screen the user was reacting to. It costs a few bytes. Even if nothing waits on it today, it will help you explain odd behaviour later.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="5"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Order within a shard is free. Order across shards has to be paid for, so find the events that truly depend on each other and record that link.</p></div>
+</section>
+
+<section class="sheet" id="s6" data-n="6" data-min="7" aria-labelledby="h6" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">6</div>
+    <div class="sh-title">
+      <h2 id="h6" tabindex="-1">Should your code ask for data, or be told when it changes?</h2>
+      <p class="lead">Being told is faster and keeps working when the other service is down. It also means thinking about time when you replay.</p>
+      <div class="sh-meta" data-meta="6"></div>
+    </div>
+    <div class="sh-part" data-part="6"></div>
+  </header>
+  <div class="setup"><p>The chainsaw is only for members with a valid safety badge. Another team, the training desk, owns the badges. For each loan your code can call their service, or it can listen to their stream of changes and keep a small copy of who has a badge.</p></div>
+  <div class="lab" data-lab="badges">
+    <div class="lab-head"><h3>Ask every time, or keep a copy</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Lend a few saws. Take the training desk down and lend some more. Bring it back, delay the feed, change Ines's badge and lend her a saw, so that the copy is behind. Then run both safety reviews.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> The copy answers quickly and during outages, sometimes with old news. A review that uses today's badges judges old loans by facts that came later.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>What you trade when you stop asking</h3>
+      <p>Asking ties two services together. The counter is as slow as the training desk, and closed whenever the training desk is closed. <strong>A copy cuts that tie.</strong> Badge news arrives as events, whenever it happens, and sits in a small local table until a loan needs it. While a member stands at the counter, no call is made at all.</p>
+      <p>In return you accept some lag. The delayed feed in the lab let an expired badge through, which asking would have caught.</p>
+      <p>What about a plain cache in front of the calls? It works until you ask when to refresh it. Then you either check on a timer or subscribe to changes, and a cache that subscribes is this design under another name.</p>
+      <p>Data people call it a <strong>stream-table join</strong>: a stream of loans meets a table that is itself built from a stream of badge changes.</p>
+      <h3>Old loans need old badges</h3>
+      <p>Ines had a valid badge in March, and it expired in June. Judge her March loan in December with today's list and she looks guilty. The same join gives a different answer depending on <em>when</em> you run it.</p>
+      <p>There are two cures. Keep the badge history with its dates and look up the right day, or write what you checked into the loan event itself: "badge valid, checked 4 March". Asking a live service does not get you out of this, because it only knows the present.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Poll</dt><dd>Asking again and again: "Has it changed yet?"</dd><dt>Subscribe</dt><dd>Asking once to be told about every change from now on.</dd><dt>Stream-table join</dt><dd>Matching each arriving event against a table that is kept up to date by another stream.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>If a stale answer could hurt somebody, check at the source for that one action. Handing over a chainsaw may well qualify.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>You already know this from spreadsheets</h3>
+      <p>Type a new number into a cell and the totals below it change. Nobody wrote code to refresh them. The spreadsheet knows which cells feed which. <strong>Dataflow wants the same for a whole backend.</strong></p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">In a spreadsheet</th><th scope="col">In your system</th><th scope="col">What gets harder</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A cell</th><td>A table or a log</td><td>It has to survive crashes and last for years</td></tr>
+          <tr><th scope="row">A formula</th><td>Your code, in any language</td><td>Different teams write it, with different tools</td></tr>
+          <tr><th scope="row">Recalculating</th><td>A stream processor applying each change</td><td>The work is spread over many machines</td></tr>
+        </tbody></table></div>
+      <p>Compare that with an ordinary database client. Your code holds an answer from half a second ago and cannot tell whether it is still true, so it asks again. Inside one program you might use event listeners (the <strong>observer pattern</strong>) to be told about changes. Being able to subscribe to a database query in the same way is still fairly new and rare.</p>
+      <h3>Your code is the formula</h3>
+      <p>Each derived copy needs a function that turns the original into the copy. How much that function has to know varies a lot:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Copy</th><th scope="col">What the function must know</th><th scope="col">Who usually writes it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Lookup by barcode</th><td>Which column to sort by</td><td>The database. This is a plain secondary index</td></tr>
+          <tr><th scope="row">Search that finds the strimmer when you type "weed wacker"</th><td>Language: word endings, misspellings, synonyms</td><td>A search library, tuned by you</td></tr>
+          <tr><th scope="row">Cards on the home page</th><td>What the page shows, so a redesign means a rebuild</td><td>You</td></tr>
+          <tr><th scope="row">"You might also need"</th><td>How members behave. Training turns past loans into a model, and the model turns today's basket into suggestions</td><td>You, after a lot of experiments</td></tr>
+        </tbody></table></div>
+      <p>The further down the table you go, the less a database can do for you out of the box.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Stateless service</dt><dd>A server that forgets each request once it has answered, so you can add or remove copies freely.</dd><dt>Trigger</dt><dd>Code stored in a database that runs when a row changes.</dd><dt>Stream operator</dt><dd>A piece of your code that takes in streams of changes and puts out new ones.</dd></dl></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>Where that code should run</h3>
+      <p>Databases do offer a place for it, in the form of triggers and stored procedures. Now try to treat one like any other service. Pin a library version. Roll it out to five per cent of traffic. Put a latency graph on it. Roll it back. All of this is routine with Docker and Kubernetes, and a small adventure inside a database.</p>
+      <p>So most web systems split the work: stateless servers hold the code, and a database holds the state. Dataflow keeps that split. What changes is who speaks first. In a request-driven app, the code fetches, decides and stores. In a dataflow app, <strong>a change in one place wakes the code, and the code makes a change in another</strong>. A trigger does this inside one database and CDC does it between two. Actors, small programs that only react to messages, work this way as well.</p>
+      <p>Such a chain is only as good as its input. Let two views apply the same events in different orders, and they disagree. Lose a single event, and a view is wrong until somebody rebuilds it. So insist on <strong>a stable order</strong> and on <strong>nothing lost</strong>. A log with a modern stream processor gives you both, for much less than a transaction across every store.</p>
+      <h3>How it compares with microservices</h3>
+      <p>On an organisation chart you could not tell them apart: small programs, one team each. <strong>The difference is in the waiting.</strong> A service sends a request and stands there until the answer is back, so one slow service makes its callers slow. A stream operator takes events in, puts events out and waits for nobody. What it puts out can feed the next operator, so large systems grow by adding links to the chain.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: check both sides</h4><p>Good candidates for a local copy are small, change rarely and are read on every request: feature flags, permissions, opening hours, country lists. Poor candidates are huge, change every second, or have to be exact at the moment of use, such as the last item in stock.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="6"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Let changes come to your code and keep a local copy. When you replay, use the values that were true at the time.</p></div>
+</section>
+
+<section class="sheet" id="s7" data-n="7" data-min="5" aria-labelledby="h7" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">7</div>
+    <div class="sh-title">
+      <h2 id="h7" tabindex="-1">How much work should you do before anyone asks?</h2>
+      <p class="lead">Every index, cache and view answers that one question. It moves work from the moment of reading to the moment of writing.</p>
+      <div class="sh-meta" data-meta="7"></div>
+    </div>
+    <div class="sh-part" data-part="7"></div>
+  </header>
+  <div class="setup"><p>Somebody wants a cement mixer from Friday to Sunday. Which ones are free? You could read every booking on each search. You could also work out the answer for every possible pair of dates before anyone asks. Most systems stop somewhere in between.</p></div>
+  <div class="lab" data-lab="boundary">
+    <div class="lab-head"><h3>Move the meeting point</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Drag the marker between "do it when asked" and "do it in advance". Then change the workload and see which position is cheapest. Three small challenges are waiting underneath.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> No position is always best. Let people book further ahead and "every date range ready" gets expensive fast. Double the calendar, and there are about four times as many ranges.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Two paths that meet in the middle</h3>
+      <p>The <strong>write path</strong> is everything that happens because data arrived: updating indexes, refreshing views, filling caches. It runs whether or not anyone will ever look. The <strong>read path</strong> is everything that happens because somebody asked.</p>
+      <p>Think of a kitchen. Some of the work is done in the morning, before anybody has ordered, and the rest when the order comes in. Derived data is the counter where the two meet. Do more in the morning and dinner is quick, but some of what you chopped is thrown away. Programmers have a pair of words for the same choice: <em>eager</em> and <em>lazy</em>.</p>
+      <h3>What the four positions are called at work</h3>
+      <ul>
+        <li><strong>Just the list</strong> is a full scan. Saving a booking is one append, and nobody minds reading 300 rows. Running <code>grep</code> over a folder is the same idea.</li>
+        <li><strong>One page per day</strong> is an index: extra entries at write time, so that a read can go straight to the right place. A search engine does it with words. It keeps one list per word and combines the lists when you type several.</li>
+        <li><strong>Day pages plus ready answers</strong> is a cache. The next few weekends are worked out already, and corrected whenever a booking touches them. A database would call that a materialized view.</li>
+        <li><strong>Every range ready</strong> makes reading a single lookup. It works only while you can list all the questions. Add pickup times, tool types and a free-text box, and the list never ends.</li>
+      </ul>
+      <p>So an index, a cache and a view are <strong>one dial</strong>, not three subjects. Each does some work early so that reading is cheap.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Write path</dt><dd>Work done as soon as data arrives, asked for or not.</dd><dt>Read path</dt><dd>Work done only when someone asks.</dd><dt>Eager / lazy</dt><dd>Compute it now in case it is needed, or wait until it is.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>The lab counts entries touched. Real systems also care about disk versus memory, network hops and how long one unlucky user waits. Use it for the shape of the trade, not for capacity planning.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>One system, several positions</h3>
+      <p>The dial does not need a single setting. The two mixers are searched a hundred times a day, and the wallpaper steamer twice a year. Keep the answers for the mixers ready, and work out the steamer when somebody asks.</p>
+      <p>Large systems do this too. A social network can drop an ordinary person's post straight into each follower's feed. For a film star it waits until a follower opens the app and fetches the posts then, because copying each one into millions of feeds would cost far too much.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: a two-line estimate</h4><p>Before adding a cache, write down the cost of one write and of one read, then multiply each by how often it happens. If the total is mostly writes, more precomputing will make things worse.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="7"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> An index, a cache and a view all do some work early so that reads are cheap. Choose the position from your ratio of reads to writes, and choose it per kind of data.</p></div>
+</section>
+
+<section class="sheet" id="s8" data-n="8" data-min="5" aria-labelledby="h8" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">8</div>
+    <div class="sh-title">
+      <h2 id="h8" tabindex="-1">Can updates reach all the way to someone's screen?</h2>
+      <p class="lead">Yes. A phone can be one more consumer of the log, with its own copy and its own bookmark.</p>
+      <div class="sh-meta" data-meta="8"></div>
+    </div>
+    <div class="sh-part" data-part="8"></div>
+  </header>
+  <div class="setup"><p>You are in the library's basement with a phone and poor signal. Upstairs, other members keep borrowing things. How out of date is your screen?</p></div>
+  <div class="lab" data-lab="handset">
+    <div class="lab-head"><h3>A phone in the basement</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Let time run and compare the three ways of keeping up. Go into the basement, borrow something while offline, then come back up. Watch what happens if somebody else got there first.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> The phone that remembers its place in the log needs only the changes it missed. The others need the whole list again.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Follow one fact to the glass</h3>
+      <p>The post digger comes back. That fact is written once, in the server's log. What you see in the basement is a copy of a copy of a copy:</p>
+      <ol class="steps">
+        <li>The server's list, made from the log</li>
+        <li>The list stored on your phone, made from the server's changes</li>
+        <li>The objects in the app's memory, made from the stored list</li>
+        <li>The pixels, made from those objects</li>
+      </ol>
+      <p>Each one is <strong>derived</strong> from the one before it, so the rules you know apply to a phone as well. It has a source, it can lag, and it can be thrown away and rebuilt.</p>
+      <p>A phone has one thing that server copies lack: a person standing in a basement. If taps are answered from the local copy, the app stays quick on a bad signal and useful with none. A page that keeps no copy turns into a picture of itself the moment the signal drops: every button on it needs a server that is no longer there. Apps built around a local copy are called <strong>offline-first</strong> or <strong>local-first</strong>, and the machinery that syncs them in the background is a <strong>sync engine</strong>.</p>
+      <h3>How the copy hears the news</h3>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Way</th><th scope="col">While nothing changes</th><th scope="col">When something changes</th><th scope="col">Seen in</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Reload</th><td>Nothing happens</td><td>You find out when you reload</td><td>An ordinary web page</td></tr>
+          <tr><th scope="row">Poll</th><td>It keeps asking, mostly for nothing</td><td>You see it at the next question</td><td>RSS readers</td></tr>
+          <tr><th scope="row">Push</th><td>The connection stays open and quiet</td><td>The server sends it at once</td><td>Chat, live scores</td></tr>
+        </tbody></table></div>
+      <p>Browsers have two built-in tools for push: <strong>server-sent events</strong>, which JavaScript opens with <code>EventSource</code>, and <strong>WebSockets</strong>.</p>
+      <p>Push does not replace reading. The phone still loads the list once and follows the changes from there. In the terms of sheet 7, you have moved the marker as far as it goes: <strong>the write path now ends at the user's screen</strong>.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Server-sent events</dt><dd>One long HTTP response that the server keeps adding messages to. One direction only.</dd><dt>WebSocket</dt><dd>A connection that stays open and carries messages both ways.</dd><dt>Replica</dt><dd>A copy that follows an original.</dd><dt>Optimistic update</dt><dd>Showing the result of a tap before the server has confirmed it.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>An offline tap is a <em>request</em>. The phone can show it at once, but the server may still turn it down. Design the "sorry, someone was faster" message from the start.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>Going offline is a solved problem</h3>
+      <p>You solved it on sheet 3. A repaired part looked up its bookmark and read on from there. A phone that comes up from the basement does the same with its own small feed and its own offset. To the log, twenty minutes underground is one more slow reader.</p>
+      <h3>So why is every app not like this?</h3>
+      <p>Some are, such as messengers, multiplayer games and shared documents. The screen side is ready too: React, Elm and similar tools redraw when local data changes, and it is all the same to them whether the change came from a finger or a server. From a tap on one phone to the picture on another, through logs and processors, can take less than a second.</p>
+      <p><strong>What is missing is everything between the log and the screen.</strong> Most of it was built for one question and one answer:</p>
+      <ul>
+        <li>Your database answers a query once. Few can answer it again each time the result changes.</li>
+        <li>Your HTTP client expects one response to one request, and so do the libraries built on top of it.</li>
+        <li>Your framework, its tutorials and your own habits all start from "fetch, then show".</li>
+      </ul>
+      <p>Moving from <strong>request and response</strong> to <strong>publish and subscribe</strong> touches all three, so it takes real work. What you get is a screen that is rarely out of date and an app that survives a tunnel.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Publish / subscribe</dt><dd>Senders put messages on a channel. Everyone who has signed up receives them.</dd></dl></div><div class="spare"><h4>Spare part: try it small</h4><p>Pick one screen that people refresh by hand, such as an order status page. Send its changes over server-sent events with an ID on each message. The browser reconnects by itself and sends back the last ID it saw in a <code>Last-Event-ID</code> header. That header is your offset.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="8"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Read once, then follow the stream. A device with a saved offset can disappear for an hour and catch up without missing anything.</p></div>
+</section>
+
+<section class="sheet" id="s9" data-n="9" data-min="5" aria-labelledby="h9" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">9</div>
+    <div class="sh-title">
+      <h2 id="h9" tabindex="-1">What if a question were an event too?</h2>
+      <p class="lead">Then answering a query and joining two streams turn out to be the same job, and you gain a record of what people saw.</p>
+      <div class="sh-meta" data-meta="9"></div>
+    </div>
+    <div class="sh-part" data-part="9"></div>
+  </header>
+  <div class="setup"><p>At the library's desk, a stream processor holds the table of which tools are free. Normally, changes arrive through the log and questions go straight to the table. Suppose both arrive the same way.</p></div>
+  <div class="lab" data-lab="desk">
+    <div class="lab-head"><h3>The question desk</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Press "Yuki asks once". Then press "Keep Yuki posted" and lend or return the saw a few times. Finally, turn on "Store the questions" and trace why Yuki went home without a saw.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> A one-off question is answered and forgotten. A subscription stays on the desk and meets every later change.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Reading is a join</h3>
+      <p>To answer "is the tile saw free?", the question has to reach the shard that holds the tile saw. There it meets the current state, and an answer goes to an output stream. That is a <strong>stream-table join</strong>, with questions on one side and data on the other.</p>
+      <p>Now the difference between asking and subscribing is small. A <strong>one-off read</strong> passes through the join and is dropped. A <strong>subscription</strong> stays, and joins with everything that arrives afterwards.</p>
+      <p>Some stream processors go part of the way already. They let outside programs query the state they keep for their own use, which makes the processor a simple database.</p>
+      <h3>Keep the questions and you can explain decisions</h3>
+      <p>In January, Kwame scrapped a mixer because his screen said it had failed three inspections. Today the screen says one. Two of the three belonged to another mixer, and somebody corrected that in February. Was he careless?</p>
+      <p>Today's data cannot tell you, because you need what the screen <em>showed</em> him. If the question and its answer are stored as events, his decision can point to them. That records cause and effect, the thing sheet 5 had trouble with.</p>
+      <p>The price is more storage and more writes, and doing it cheaply at large scale is still being researched. If your servers already log every request, though, you are closer than you think. The step left is to treat that log as the place requests come from.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Provenance</dt><dd>Where a piece of data came from, and what it was based on.</dd><dt>Output stream</dt><dd>A log the processor writes its answers to. Clients read their answers from it.</dd></dl></div></aside></div>
+  <div class="lab" data-lab="top">
+    <div class="lab-head"><h3>One question, three shards</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Which tool was borrowed most this month? Loans are sharded by member, so no shard knows. Choose what each one sends back, and see whether the combined answer is right in all three months.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> A shard's winner is only a local fact. To find the overall winner, the last step needs the counts behind it.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>When a question needs many shards</h3>
+      <p>"Is the big drill free on Saturday?" is one row in one shard, so ask it directly. "Which members borrowed something that was later recalled?" touches every shard on both sides. Somebody then has to send the pieces to where they can be put together, and a stream processor already does that all day. Two shapes are common:</p>
+      <ul>
+        <li><strong>Ask everyone, then merge.</strong> The lab does this. Apache Storm called it <strong>distributed RPC</strong>. Its best-known demo works out how many different people a link could have reached: collect everybody who posted it, collect their followers, remove the repeats and count.</li>
+        <li><strong>Go from shard to shard.</strong> May Ines take the mixer tonight? Her record is on a shard chosen by member, the mixer's repair history on one chosen by tool, and the insurance on one chosen by branch. The question visits each and picks up an answer. Fraud scoring for card payments works in much the same way.</li>
+      </ul>
+      <p>Before you build either, <strong>look for a database that already does it</strong>. A data warehouse runs plans of this shape for every large query. Doing it yourself on a stream processor makes sense mainly when you have outgrown the ready-made ones.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: a gentler version</h4><p>You do not have to route reads through a log to get most of the benefit. When someone makes an important decision, store what they were shown along with it: the price, the inspection results, the warning text. One extra JSON column will settle many support arguments.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="9"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> A query is a join between a question and some data. Keep the question around and it becomes a subscription. Store it and you can explain later decisions.</p></div>
+</section>
+
+<section class="sheet" id="s10" data-n="10" data-min="9" aria-labelledby="h10" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">10</div>
+    <div class="sh-title">
+      <h2 id="h10" tabindex="-1">Why do people still get charged twice?</h2>
+      <p class="lead">Because each layer removes only the duplicates it can see. The label has to come from the person's own device and travel all the way to the database.</p>
+      <div class="sh-meta" data-meta="10"></div>
+    </div>
+    <div class="sh-part" data-part="10"></div>
+  </header>
+  <div class="setup"><p>Ines taps "Hire" on a train. The screen hangs, then shows an error. She taps again. The network uses TCP and the database uses transactions. Was she charged once, or twice?</p></div>
+  <div class="lab" data-lab="tap">
+    <div class="lab-head"><h3>One hire, two taps</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Pick where the request label is made and what goes wrong, then press "Tap Hire". Fill in the grid until you find the row that is right every time.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Transactions were on throughout. They made each charge complete. They could not tell that two charges were the same wish.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Where was the answer lost?</h3>
+      <p>After a timeout you have two bad guesses. Assume it failed, and a hire may be lost. Try again, and it may happen twice. Either way the records end up false, so a double charge is a form of <strong>data corruption</strong>.</p>
+      <p>Whether anyone spots the repeat depends on which message went missing:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">What got lost</th><th scope="col">Who recognises the retry</th><th scope="col">Why the others cannot</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A packet on the way</th><td><strong>TCP.</strong> It numbers the bytes of a connection and drops the ones it has seen</td><td>Nobody else needs to know</td></tr>
+          <tr><th scope="row">The database's reply to <code>COMMIT</code>, because the connection died</th><td><strong>Nobody, by default.</strong> With two-phase commit, a coordinator can reconnect and settle the unfinished transaction</td><td>TCP's numbering ended with the old connection, and a new connection means a new transaction</td></tr>
+          <tr><th scope="row">The server's reply to the phone</th><td><strong>Only the phone</strong></td><td>TCP sees a new connection, the server a new request, the database a new transaction</td></tr>
+        </tbody></table></div>
+      <p>The last row causes the double charges, and browsers even help it along. Reload the page and a box asks whether to send the form again. Of course they click yes: they want their hire. Answering a successful form with a redirect gets rid of that box (look up Post/Redirect/Get). It cannot help here, because after a timeout there was no answer at all.</p>
+      <p>The best cure is to make the work <strong>idempotent</strong>, so a repeat changes nothing. "Take off 12 credits" is not idempotent by nature, so you have to make it so. Store the IDs of the requests already applied. And if one server takes over from another, use <strong>fencing</strong>, so that the old one cannot wake up and write as well.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Exactly-once</dt><dd>One effect, however many attempts it took. The code may well run three times, which is why some people prefer to say "effectively once".</dd><dt>Request ID</dt><dd>A unique label for one thing the user wants done. Also called an idempotency key.</dd><dt>Two-phase commit (2PC)</dt><dd>Ask every store "can you?", then tell them all "do it".</dd><dt>Fencing</dt><dd>Making sure a machine that was replaced, but does not know it, can no longer write.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>Make the label when the <strong>form opens</strong>. If a new one is made on each tap, the two taps look like two different hires. If the server makes it, it is already too late.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>The fix, in one table</h3>
+      <p>Put a unique ID in the form. Send it with the request, pass it through every service, and store it in the same step as the work. In PostgreSQL that can be a single statement:</p>
+<pre class="code" tabindex="0" aria-label="SQL example"><code>CREATE TABLE hire_request (
+  label    uuid PRIMARY KEY,
+  member   int,
+  tool     int,
+  credits  int
+);
+
+-- :label was made on the phone.
+WITH first_time AS (
+  INSERT INTO hire_request
+    VALUES (:label, 7, 31, 12)
+    ON CONFLICT (label) DO NOTHING
+    RETURNING member, credits
+)
+UPDATE member
+   SET credits = member.credits
+               - first_time.credits
+  FROM first_time
+ WHERE member.id = first_time.member;</code></pre>
+      <p>A new label goes in, comes out of <code>first_time</code>, and the balance moves. A label the table already has produces no row, so there is nothing to charge, and the database reports <code>UPDATE 0</code>. Both halves are one statement, so a crash cannot separate them.</p>
+      <p>Let the <strong>primary key</strong> do the checking. Databases generally keep a unique column unique even at weak isolation levels. Your own code cannot promise that at those levels. If it runs a <code>SELECT</code> to look for the label and inserts it afterwards, two requests can both look, both see nothing, and both insert.</p>
+      <p>You can also build the label by hashing the form's fields, which needs no change to the form. The drawback is that two honest, identical hires look like a repeat.</p>
+      <p>Look at the table again. <code>hire_request</code> is an <strong>event log</strong> in disguise. The balance could be worked out from it by a downstream consumer, in a separate step, provided the consumer also uses the label to apply each request once. Sheet 12 builds that.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: how the industry does it</h4><p>Payment APIs commonly accept an <code>Idempotency-Key</code> header. Stripe's v1 API stores the first response and returns it for repeats, and may drop keys once they are at least 24 hours old. An IETF draft to standardise the header was updated in November 2026 but is not yet an RFC.</p><p>Two details to copy: return the <em>saved response</em> for a repeat, and reject a known key that arrives with different contents.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>The end-to-end argument</h3>
+      <p>In 1984 Jerome Saltzer, David Reed and David Clark described the general rule. Some guarantees can only be completed by the <strong>endpoints</strong>, because only they know what the whole operation means. Layers in the middle can help, but they cannot finish the job.</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">You want</th><th scope="col">Lower layers handle</th><th scope="col">They miss</th><th scope="col">End-to-end answer</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">No duplicates</th><td>TCP drops repeated packets, a stream processor skips repeated messages</td><td>A person tapping twice</td><td>A label that travels from the device to the database</td></tr>
+          <tr><th scope="row">No corruption</th><td>Ethernet, TCP and TLS notice damage on the wire</td><td>An image service that cuts off the last rows of each photo, or a disk that flips a bit</td><td>A checksum made where the file is created and checked where it is opened</td></tr>
+          <tr><th scope="row">A private message</th><td>A VPN hides it as far as the VPN company, TLS as far as the chat server</td><td>Whoever runs the chat server, or breaks into it</td><td>Encryption and authentication from one person's device to the other's</td></tr>
+          <tr><th scope="row">Proof that it was done</th><td>TCP confirms that the bytes arrived, a queue confirms that it stored the message</td><td>A worker that takes the message and then fails</td><td>A reply sent by the code that did the work, after it finished</td></tr>
+        </tbody></table></div>
+      <p class="small">The last row goes beyond the chapter. The 1984 paper makes the point itself.</p>
+      <p>The lower layers are still worth having. Without TCP, your app would spend its time sorting packets and asking for the missing ones. <strong>They make trouble rare enough for the endpoints to deal with what is left.</strong></p>
+      <h3>A strong database still leaves three gaps</h3>
+      <p>Stateless code forgives. Deploy a fix, and the bug is over. A database keeps what the bug wrote, for years if nobody looks. So ask three questions about anything that stores data:</p>
+      <ul>
+        <li><strong>Does the product keep its promises?</strong> Kyle Kingsbury's <strong>Jepsen</strong> tests cut network links and kill machines, and they have caught many databases doing what their documentation said they would never do.</li>
+        <li><strong>Did you ask for the right promise?</strong> Isolation levels and replication settings are hard to read. Few people can say for certain that theirs are safe for their app. A wrong choice passes every test on a quiet laptop and fails on a busy evening.</li>
+        <li><strong>Was the request itself right?</strong> If your code writes 90 in place of 9, a serializable transaction will protect the 90. Append-only data helps here. Bad code can add a wrong entry, but it cannot wipe out the good ones.</li>
+      </ul>
+      <p>Transactions still earn their keep. They turn crashes, clashes and dropped connections into one question: did it commit? The bill arrives when you stretch them across products or data centres. They get slow, and a fault in one participant stops the rest. Some teams dropped them to grow, and now cannot say exactly what their system guarantees. Others wrote the missing fault handling by hand, which is very easy to get wrong.</p>
+      <p>Nobody has yet built a cheap, general tool that makes an app correct from end to end. The next two sheets show the closest thing we have.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Isolation level</dt><dd>A database setting for how far transactions that run at the same time are kept apart. Weaker levels are faster and let more surprises through.</dd><dt>Serializable</dt><dd>Transactions behave as if they ran one at a time. The strongest isolation level.</dd><dt>Atomic commit</dt><dd>All the parts of a change happen, or none do, even across machines.</dd><dt>Checksum</dt><dd>A short number computed from data. If the data changes, the number no longer matches.</dd></dl></div></aside></div>
+  <div class="check" data-check="10"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Make the request ID on the user's device, carry it through every hop, and let a unique column reject the repeat.</p></div>
+</section>
+
+<section class="sheet" id="s11" data-n="11" data-min="5" aria-labelledby="h11" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">11</div>
+    <div class="sh-title">
+      <h2 id="h11" tabindex="-1">Who gets the drill on Saturday?</h2>
+      <p class="lead">Send every request that could clash to the same shard, and let one reader decide them in order.</p>
+      <div class="sh-meta" data-meta="11"></div>
+    </div>
+    <div class="sh-part" data-part="11"></div>
+  </header>
+  <div class="setup"><p>Saturday is busy. Two people cannot have the same tool on the same day. And because some members got greedy, nobody may book more than two tools for the weekend. Claims pour in, spread across several shards. Which shard should each one go to?</p></div>
+  <div class="lab" data-lab="claims">
+    <div class="lab-head"><h3>Pick the key</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Choose a rule, then choose what decides the shard. Send 24 claims and look for broken promises. Find the right key for each rule, then try both rules together.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> The rule tells you the key. When two rules need two different keys, no single choice works.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Someone has to decide</h3>
+      <p>When two people want the last drill, one wins, and every machine has to agree on who. That is <strong>consensus</strong> again. There are three common arrangements:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Arrangement</th><th scope="col">Can it refuse a clash on the spot?</th><th scope="col">What it costs</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Every region says yes by itself and compares notes later</th><td>No. "Nearest branch decides" showed why</td><td>Nothing up front. The clash turns up later</td></tr>
+          <tr><th scope="row">One leader decides everything</th><td>Yes</td><td>Every request travels to it, however far away it is. If it dies, an algorithm such as Raft must elect one safe replacement, and never two</td></tr>
+          <tr><th scope="row">One decider for each value, on its own shard</th><td>Yes</td><td>You have to know what can clash before you choose the key</td></tr>
+        </tbody></table></div>
+      <p><strong>To refuse a clash at once, the machines involved must coordinate first.</strong> No clever design gets around that. The third row still uses consensus. It cuts it into small pieces that never need to meet.</p>
+      <h3>One shard, three claims</h3>
+      <p>Each claim goes to a shard chosen by hashing the thing that must be unique, here the tool plus the day. Suppose these three land together. This is all the shard has to do:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Entry in the log</th><th scope="col">Taken so far</th><th scope="col">Written to the output</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">57: Omar, tile saw, Saturday</th><td>Nothing</td><td>57 accepted</td></tr>
+          <tr><th scope="row">58: Lena, tile saw, Saturday</th><td>Tile saw</td><td>58 rejected</td></tr>
+          <tr><th scope="row">59: Lena, sander, Saturday</th><td>Tile saw</td><td>59 accepted</td></tr>
+        </tbody></table></div>
+      <p>One single-threaded reader, one entry at a time, one small local table of what is taken. Lena's phone sent claim 58, so it watches the output for the answer to 58.</p>
+      <p>Omar wins because his claim comes first in the log, and everyone who reads that log sees the same order. Agreeing on an order <em>is</em> consensus, so the log did the hard part when it stored the entries. Read the shard again from the start and the same people win. Shards never talk to each other, so more shards can handle more claims.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Raft</dt><dd>A consensus algorithm that elects one leader at a time and copies its log to the others.</dd><dt>Split brain</dt><dd>Two nodes that both believe they are the leader.</dd><dt>Shard key</dt><dd>The value that decides which shard a record goes to.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>One very popular key still lands on one shard. Adding shards does not speed up ten thousand people claiming the same tile saw.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>More than unique names</h3>
+      <p>The reader can run <strong>any check you like</strong> before it says yes, so the rule does not have to be "only one". One vote per member. No more than 40 kilos on the trailer. Never more than two vans at the loading dock. Account balances that must not go below zero and stock that must not be oversold are rules of the same kind.</p>
+      <p>What they share is the routing: <strong>everything that could break the same rule goes to the same shard and is handled one after another.</strong> Deciding what "could break the same rule" means is your job. The log cannot know.</p>
+      <p>What if one action touches things in <em>different</em> shards, as when the "both rules" setting defeated every key? That needs one more idea, and it is on the next sheet.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: at small scale</h4><p>With one PostgreSQL database, you already have this. A unique constraint on <code>(tool_id, day)</code> gives you one winner. For overlapping time ranges, look up <strong>exclusion constraints</strong>. Bring in a sharded log when one leader cannot keep up.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="11"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Work out which requests can clash, make that the shard key, and let one reader decide in log order. No distributed transaction is needed.</p></div>
+</section>
+
+<section class="sheet" id="s12" data-n="12" data-min="7" aria-labelledby="h12" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">12</div>
+    <div class="sh-title">
+      <h2 id="h12" tabindex="-1">How do several shards agree without a shared transaction?</h2>
+      <p class="lead">Write the wish down once. Then derive every other change from it, retry freely and skip repeats.</p>
+      <div class="sh-meta" data-meta="12"></div>
+    </div>
+    <div class="sh-part" data-part="12"></div>
+  </header>
+  <div class="setup"><p>Back to the puzzle from sheet 11. Ines wants the tile saw on Saturday. The <strong>slot shard</strong> knows whether the saw is free. The <strong>card shard</strong> knows how many bookings she has, and two is the limit. The claim needs a yes from both, and then the <strong>shelf shard</strong> has the saw set out for her. Processors crash whenever they like, and you hold the crash button.</p></div>
+  <div class="lab" data-lab="ledgers">
+    <div class="lab-head"><h3>Three ledgers and a crash button</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Press "Next move" and read what each processor does. Crash the busy one just after it has written to a log, then run to the end. Do the shards agree? Switch off "Skip repeats" and do the same. Last, let Ines claim the sander too.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Crashes create repeats and never losses. The request ID turns those repeats into nothing.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Follow the claim</h3>
+      <ol class="steps">
+        <li><strong>One write.</strong> Ines's phone makes the ID, c1, and appends one message to the slot log. She writes nothing else herself.</li>
+        <li><strong>A hold.</strong> The slot processor finds the saw free and holds it. Held is not booked yet. It keeps Tobi away while the question is open. Then it sends "check c1" to the card shard.</li>
+        <li><strong>The second opinion.</strong> The card processor sees that Ines has room, adds one to her card, and writes "yes c1" into the slot log.</li>
+        <li><strong>The result.</strong> The slot processor reads that yes in its own log and turns the hold into a booking. It tells the shelf shard, and writes "granted" where the phone is watching.</li>
+      </ol>
+      <p>If the card is full, the answer is "no c1". The slot processor lets the saw go and the phone sees "refused". Every message in the chain carries <strong>the same ID</strong>, c1.</p>
+      <h3>Where did "all or nothing" go?</h3>
+      <p>Into the very first append. One message in one log is either stored or it is not. Once c1 is stored, every later message is a consequence that some processor will get round to, however often it crashes. It may be late and it may come twice, but it will come.</p>
+      <p>Four things have to hold for that to be true:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">You need</th><th scope="col">Without it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Each shard handles its log strictly in order</th><td>A replay could let a different person win the saw</td></tr>
+          <tr><th scope="row">Messages arrive at least once</th><td>One crash swallows a message, and the saw stays on hold for ever</td></tr>
+          <tr><th scope="row">Repeats are skipped by ID</th><td>Switch it off and crash someone. The saw is set out twice, or one claim gets two answers</td></tr>
+          <tr><th scope="row">The same message always leads to the same decision</th><td>Switch it off and crash the card processor after its yes. It comes back and says no</td></tr>
+        </tbody></table></div>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>At-least-once delivery</dt><dd>A message is redelivered until it has been handled, so repeats are possible and losses are not.</dd><dt>Hold (reservation)</dt><dd>Something set aside so that nobody else can take it while the rest catches up.</dd><dt>Processor</dt><dd>A program that reads one log shard in order, keeps some local state and may write to other logs.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>Look at the shards halfway through and they disagree: the card is updated, and the saw is still only on hold. Nothing is lost. The news is sitting in a log. The next sheet is about that gap.</p></div></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>What you avoided</h3>
+      <p>The textbook answer is an <strong>atomic commit</strong> across the three shards: all of them commit, or none do. Each shard then has to wait for the slowest one, and any two claims that share a shard get in each other's way. Throughput drops. Here no shard ever waits for another, and the code does not care whether they are three machines or three threads on one.</p>
+      <h3>The same recipe moves money</h3>
+      <p>Cut the work into <strong>stages, and shard each stage by the thing it has to check</strong>. Let one ID run through all of them. In a payment, the first stage is the payer's account. Its processor makes sure there is enough, holds the amount, and writes an event for every account that should change, its own included. Each account applies each ID once. Nobody needs a commit that spans them.</p>
+      <p>Some stream processors offer <strong>exactly-once</strong> processing. After a crash they wind the local state back to match the messages already handled, so much of the skipping is done for you. The ID that starts on the phone is still your job.</p>
+    </div><aside class="side"><div class="spare"><h4>Spare part: the interview name for this</h4><p>A chain of local steps with an undo step for each is often called a <strong>saga</strong>. You have just run a small one. Letting the saw go after a "no" was the undo. If you are asked "how would you do this without 2PC?", describe the single first write, the hold, the shared ID and the skipped repeats.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="12"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> One atomic append starts the operation. Deterministic processors, redelivery and a shared request ID carry it through crashes to the right result.</p></div>
+</section>
+
+<section class="sheet" id="s13" data-n="13" data-min="8" aria-labelledby="h13" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">13</div>
+    <div class="sh-title">
+      <h2 id="h13" tabindex="-1">Is it late, or is it wrong?</h2>
+      <p class="lead">"Consistent" hides two promises. Being late fixes itself. Being wrong does not.</p>
+      <div class="sh-meta" data-meta="13"></div>
+    </div>
+    <div class="sh-part" data-part="13"></div>
+  </header>
+  <div class="setup"><p>Your inbox has eight complaints about the library's systems. Some describe data that has not arrived yet. The others describe damage. Sort them before you decide what to fix first.</p></div>
+  <div class="lab" data-lab="sort">
+    <div class="lab-head"><h3>Late or wrong?</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Drag each note into a tray, or tap a note and then a tray. Ask yourself: if everybody waited an hour, would it be fine?</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Waiting cures the notes in the first tray. The ones in the second need somebody to find them and repair them.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Two promises that share a word</h3>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Compare</th><th scope="col">Timeliness</th><th scope="col">Integrity</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The promise</th><td>You see the current state</td><td>Nothing is missing, invented or contradictory</td></tr>
+          <tr><th scope="row">When it slips</th><td>Yesterday's photo</td><td>A booking that vanished</td></tr>
+          <tr><th scope="row">What cures it</th><td>Waiting, or asking again</td><td>Finding the damage and repairing it</td></tr>
+          <tr><th scope="row">Which "C" it is</th><td>CAP. There it means linearizable, the strictest form</td><td>ACID. There it means that your own rules hold, with atomicity and durability to protect them</td></tr>
+        </tbody></table></div>
+      <p>There are milder kinds of timeliness too, such as always seeing your own changes.</p>
+      <p><strong>Late data becomes right by itself, and corrupt data stays corrupt.</strong> To see which matters more to you, imagine explaining each one to a member. "The calendar takes a minute to update" gets a shrug. "We lost your booking" does not. Most applications should protect integrity first.</p>
+      <h3>Dataflow lets you have one without the other</h3>
+      <p>A classic ACID transaction gives you both at once, so you never had to ask which one you needed. Asynchronous streams split them. By default a read may be behind, and integrity can still be complete. You have already built the parts that guard it:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Trouble</th><th scope="col">What stops it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Half of a change is saved</th><td>The whole wish is <strong>one message</strong>, stored in one go</td></tr>
+          <tr><th scope="row">A crash loses work or repeats it</th><td>Redelivery, plus the phone's <strong>request ID</strong> at every stage</td></tr>
+          <tr><th scope="row">A second run gives a different answer</th><td><strong>Deterministic</strong> code</td></tr>
+          <tr><th scope="row">The code itself was wrong</th><td>Messages that <strong>never change</strong>, so that fixed code can run over them again</td></tr>
+        </tbody></table></div>
+      <p>Where a person does need to see their own result, the app can wait for the matching message on the output stream before it answers. Waiting keeps them informed. It does not change whether the result is correct.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Timeliness</dt><dd>People see recent data. Failures are temporary.</dd><dt>Integrity</dt><dd>Data is complete and free of contradictions. Failures are permanent until repaired.</dd><dt>Linearizable</dt><dd>The system behaves as if there were one copy, always current. The strictest form of timeliness.</dd><dt>Strict serializability</dt><dd>Transactions run as if one at a time, and each sees everything committed before it began. Many single databases give you this feeling, which is why lag comes as a surprise.</dd></dl></div><div class="spare"><h4>Spare part: waiting on purpose</h4><p>PostgreSQL 19 (November 2026) adds a <code>WAIT FOR LSN</code> command, so a session on a replica can pause until a given write has arrived there. That buys timeliness for one user, without slowing the rest.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="lab" data-lab="week">
+    <div class="lab-head"><h3>Ask first, or say sorry?</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Two branches share the tools. The link between them sometimes fails. Drag the sliders and watch which policy costs least over 600 bookings. Can you make each of the three win?</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> A strict check trades double bookings for turned-away members. You are choosing which apology to make.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>How strict is the rule, really?</h3>
+      <p>"One holder per tool, and a clash is refused on the spot" needs coordination, and streams cannot change that. Before you pay for it, put four questions to the rule itself:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Ask</th><th scope="col">If the answer is yes</th><th scope="col">For example</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Would we end up apologising anyway?</th><td>Then somebody already knows how to do it, and a rare clash is one more case</td><td>A mixer breaks down an hour before pickup. No lock in any database prevents that</td></tr>
+          <tr><th scope="row">Can we cap the damage?</th><td>Allow a few unchecked yeses, and you know the worst case in advance</td><td>Some card readers still take small payments without a signal, up to a limit</td></tr>
+          <tr><th scope="row">Does part of the data come from somebody else?</th><td>You cannot lock their system, so you will be comparing lists afterwards in any case</td><td>The county's tool catalogue arrives each night and contradicts yours in three places</td></tr>
+          <tr><th scope="row">Do we break it on purpose?</th><td>Then it is a forecast. The database should not treat it as a law</td><td>The ladder course takes 14 sign-ups for 12 places, because two people always stay at home. Airlines do the same with seats</td></tr>
+        </tbody></table></div>
+      <p>One yes is enough to open up a cheaper design. Accept the booking, check it a moment later, and repair the rare clash with a <strong>compensating transaction</strong>: a second change that makes up for the first, such as a refund or a free weekend. Databases with several leaders do something similar when they settle conflicting writes afterwards. Put the check <strong>in front of the step you cannot take back</strong>, such as handing over the keys. It does not have to come before the write.</p>
+      <p>Whether a wrong promise is affordable is a <strong>business decision</strong>. One thing is not up for discussion: bookings must never vanish, and credits must always add up. You are relaxing <em>when</em> a rule is enforced. Integrity stays strict.</p>
+      <h3>Coordinate only where it pays</h3>
+      <p>The strict policy in the lab had victims of its own, the people sent away while the link was down. Coordination always makes that swap. It replaces "sorry, we promised it twice" with "sorry, we cannot answer right now". Neither number goes to zero, so look for the cheapest mix.</p>
+      <p>Apply that to a whole system, and most of it needs <strong>no synchronous coordination</strong> at all. Two regions can each accept writes, copy the changes to each other in the background, and keep going when the cable between them is cut. A reader may see old data, and nothing gets lost. Such a design is called <strong>coordination-avoiding</strong>.</p>
+      <p>Keep ordinary serializable transactions inside one shard or one service, where they are cheap. Keep the check across regions for the handful of actions that nobody can undo. The rest of the app should not have to pay for them.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Compensating transaction</dt><dd>A later change that makes up for an earlier one, such as a refund.</dd><dt>Coordination</dt><dd>Machines waiting for each other before they answer.</dd></dl></div></aside></div>
+  <div class="check" data-check="13"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Protect integrity always. Buy timeliness only where people need it, and coordination only where an apology would cost too much.</p></div>
+</section>
+
+<section class="sheet" id="s14" data-n="14" data-min="8" aria-labelledby="h14" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">14</div>
+    <div class="sh-title">
+      <h2 id="h14" tabindex="-1">How would you know if your data were already wrong?</h2>
+      <p class="lead">Only by checking. Every layer makes promises, and at large enough scale every promise gets broken now and then.</p>
+      <div class="sh-meta" data-meta="14"></div>
+    </div>
+    <div class="sh-part" data-part="14"></div>
+  </header>
+  <div class="setup"><p>The library's payments pipeline has run for a year without an error message. Someone, or something, has damaged it. You choose how. Then see which checks notice.</p></div>
+  <div class="lab" data-lab="audit">
+    <div class="lab-head"><h3>Break it, then check it</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Choose one kind of damage and run all five checks. Work through all five kinds and look at the grid. Does any single check catch everything? Which damage does almost nothing catch?</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Running the same buggy code again agrees with itself. You need a second opinion to catch a bug.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>One long check, several short ones</h3>
+      <p>Start with the bottom row of the grid. It compared the final table with people's own receipts. It knew nothing about disks or hashes, and it caught three of the five. The two it missed had not reached the table. <strong>The more of the pipeline a check spans, the fewer places damage can hide.</strong> This is the end-to-end argument from sheet 10 again. A long check tells you that something is wrong. The short ones tell you where.</p>
+      <p>It also buys courage. A team that would hear about a mistake by tomorrow morning can change things as freely as a team with good tests.</p>
+      <h3>Every column is a promise that somebody trusted</h3>
+      <p>Now read the same grid downwards, one column at a time. Each kind of damage breaks a promise that the rest of the system was leaning on:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Damage</th><th scope="col">The promise it broke</th><th scope="col">How far to trust it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Network</th><td>"A damaged packet is always noticed"</td><td>Nearly always true</td></tr>
+          <tr><th scope="row">Log or table</th><td>"What I read is what I stored"</td><td>True on your laptop. Across thousands of disks and memory chips, false somewhere this week</td></tr>
+          <tr><th scope="row">Code</th><td>"The program is right"</td><td>The weakest of all</td></tr>
+          <tr><th scope="row">Source</th><td>"We recorded what the user did"</td><td>Only the user can tell you</td></tr>
+        </tbody></table></div>
+      <p>The list of faults that a design plans for is called its <strong>system model</strong>. People tend to write it as yes or no: crashes yes, flipped bits no. Treat the entries as odds, and ask how many times a day you roll the dice.</p>
+      <p>Bugs deserve the most suspicion, because no disk checksum notices a program that writes the wrong thing. MySQL has let duplicates past a unique constraint. PostgreSQL's serializable level once allowed an anomaly that it exists to prevent. Both are tested far more carefully than <strong>your application code</strong>. The "C" in ACID does not help either. It says that a transaction leads from one valid state to the next, provided the transaction has no bugs. Many apps never even switch on the foreign keys that would catch some of them.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Hash</dt><dd>A short fingerprint of some data. Change one character and the fingerprint is completely different.</dd><dt>Hash chain</dt><dd>Each entry's hash includes the previous one, so changing an old entry breaks everything after it.</dd><dt>System model</dt><dd>The list of faults a design prepares for, and the ones it assumes away.</dd></dl></div><div class="spare"><h4>Spare part: how rare is rare?</h4><p>A well-known 2000 study by Jonathan Stone and Craig Partridge estimated that TCP's own checksum lets a damaged packet through somewhere between once in 16 million packets and once in 10 billion. Count your daily packets before calling that "never".</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="row"><div class="prose">
+      <h3>Why a log can answer questions</h3>
+      <p>A member disputes a charge of 12 credits. In the balance table you can see that 12 went away. The request that caused it is gone, and so is the reasoning of the code that handled it.</p>
+      <p>In the event log you find "hire r81, tile saw, one day, tapped at 09:14". The code that turns this into 12 credits is in version control. <strong>Run it again and see.</strong> That is what makes the checks in the lab possible:</p>
+      <ul>
+        <li><strong>Hashes</strong> show whether stored events were altered.</li>
+        <li><strong>Deriving again</strong> shows whether a table still follows from its events. You can even keep a second derivation running all the time.</li>
+        <li><strong>Replaying up to a moment</strong> takes you back to just before something odd happened, so you can watch it happen.</li>
+      </ul>
+      <h3>Go and look</h3>
+      <p>Reading data back to see whether it is still right is called <strong>auditing</strong>. The tool library does it once a year, when somebody walks along the shelves with a list. Computers seldom do. One exception is large file stores such as S3 and HDFS. With that many disks, some are going bad on any given day, so a background job is always rereading and repairing. Your own app most likely has no such job.</p>
+      <p>The small version of this is on your own desk. <strong>A backup you have never restored is a hope.</strong> Restore one this month, before you need it.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Auditing</dt><dd>Regularly checking that stored data is still right.</dd><dt>Scrubbing</dt><dd>Rereading stored data in the background to find silent damage.</dd><dt>Provenance</dt><dd>Where a value came from.</dd></dl></div><div class="care"><div class="care-fig" data-cotter="lean" data-hat="1"></div><div><h4>Careful</h4><p>A signed log shows that nobody altered it afterwards. It does not show that the right things were written in the first place.</p></div></div></aside></div>
+  <div class="lab" data-lab="merkle">
+    <div class="lab-head"><h3>Find the altered entry</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Two copies of a 16-entry log should be identical. Their top hashes differ. Tap a pair of hashes to compare them, and follow the difference down.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Four levels down is enough for 16 entries. For a million entries it takes about twenty.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>Proof for people who do not trust you</h3>
+      <p>The tree you just climbed is a <strong>Merkle tree</strong>. So far you were checking your own log. What if the treasurer wants proof that you have not touched it? Several tools offer some, each with a limit:</p>
+      <div class="tw"><table>
+        <thead><tr><th scope="col">Tool</th><th scope="col">What it shows</th><th scope="col">Its limit</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A separate audit table</th><td>Who changed what</td><td>You have to trust that it agrees with the real data</td></tr>
+          <tr><th scope="row">A log signed by a <strong>hardware security module</strong></th><td>Nobody edited it afterwards</td><td>The entries may have been wrong when they were signed</td></tr>
+          <tr><th scope="row">A Merkle tree</th><td>With a handful of hashes, that one record belongs to a large set</td><td>It says nothing about who decides the order</td></tr>
+          <tr><th scope="row"><strong>Certificate Transparency</strong>, the public record of website certificates</th><td>Anyone can check its append-only logs through Merkle trees</td><td>One operator runs each log. In return it needs no consensus protocol</td></tr>
+          <tr><th scope="row">A <strong>blockchain</strong> such as Bitcoin or Ethereum</th><td>Parties who do not trust each other agree on one log</td><td>Far more work than most apps can justify</td></tr>
+        </tbody></table></div>
+      <p>Squint at a blockchain and you will see this manual: an append-only log of events, with smart contracts as the stream processors. What it adds is <strong>Byzantine fault tolerance</strong>. The network keeps working even when some members hold corrupt data or lie, as long as enough of the others are honest, because every member checks what it is told.</p>
+      <p>Few databases offer any of this as a main feature today. The lighter tools may well find their way in, once the checking costs little enough to leave switched on.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Merkle tree</dt><dd>A tree in which each parent is the hash of its children. Comparing two trees finds differences fast.</dd><dt>Byzantine fault</dt><dd>A participant that behaves wrongly in arbitrary ways, including lying.</dd></dl></div><div class="spare"><h4>Spare part: a first audit</h4><p>Start small. Each night, recompute one important total from the raw events and compare it with the table your app reads. Send an alert if they differ. Then schedule a restore drill.</p><p class="spare-tag">Extra. This goes beyond the chapter.</p></div></aside></div>
+  <div class="check" data-check="14"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Assume something will be corrupted. Keep an unchangeable log, rebuild from it regularly, and compare the results from one end to the other.</p></div>
+</section>
+
+<section class="sheet" id="s15" data-n="15" data-min="8" aria-labelledby="h15" hidden>
+  <header class="sh-head">
+    <div class="sh-num" aria-hidden="true">15</div>
+    <div class="sh-title">
+      <h2 id="h15" tabindex="-1">Can you build one yourself?</h2>
+      <p class="lead">Two jobs, seven decisions and one bad night. Then your machine is done.</p>
+      <div class="sh-meta" data-meta="15"></div>
+    </div>
+    <div class="sh-part" data-part="15"></div>
+  </header>
+  <div class="setup"><p>The tool library worked so well that other groups are asking for help. The first job is small. The second is not. Choose the parts, then switch the machine on and watch what a rough night does to it.</p></div>
+  <div class="lab" data-lab="final">
+    <div class="lab-head"><h3>Commissioning day</h3><button type="button" class="btn quiet" data-reset>Reset</button></div>
+    <p class="try"><strong>Try:</strong> Take job one first. For job two, make all seven decisions and press "Switch it on". Seven faults will hit your design in turn. Change anything that broke and run it again.</p>
+    <div class="lab-body"></div>
+    <p class="notice"><strong>Notice:</strong> Each fault tests one decision. The report says which one, and why it held or broke.</p>
+  </div>
+  <div class="row"><div class="prose">
+      <h3>One tap, all fifteen parts</h3>
+      <p>It is 09:14 and Ines taps "Claim" in a tunnel. Her phone has already made the label <strong>(10)</strong>. It shows the saw as hers and keeps the request until the signal is back <strong>(8)</strong>. Then the claim is written once, to one log <strong>(1)</strong>, on the shard where a clash would show up <strong>(11)</strong>. A second shard checks her card, and the answer comes back under the same label <strong>(12)</strong>.</p>
+      <p>Everything else follows from that one entry, in its own time: the index <strong>(2)</strong>, the ready answers for Saturday <strong>(7)</strong>, the board of busiest tools <strong>(4)</strong>. The counter has a copy of the badge list at hand <strong>(6)</strong>. The search engine happens to be down, and nobody but its owner notices, because it will catch up <strong>(3)</strong>.</p>
+      <p>In spring somebody finds that the board was counting cancelled claims. They fix the code, build a new board beside the old one, and move people over. That night's recount agrees with the shelf <strong>(14)</strong>. Last week, while the link between the branches was down, one mixer was promised twice. Somebody rang to apologise, and it cost a free weekend <strong>(13)</strong>.</p>
+      <p><strong>At no point did two systems share a transaction.</strong> It also took a lot of parts, and Elm Street needed one <strong>(15)</strong>.</p>
+      <p>This way of building is a point of view, and not everybody shares it. Some questions are still open: joins that depend on time, cheap ways to record causes <strong>(5, 9)</strong>, stronger guarantees on top of asynchronous parts.</p>
+    </div><aside class="side"><div class="words"><h4>Words you need</h4><dl><dt>Before you unbundle</dt><dd>Can one database serve every query you need? If yes, stop there.</dd><dt>Before you coordinate</dt><dd>What would the apology cost?</dd><dt>Before you trust it</dt><dd>Who checks it, and how often?</dd></dl></div></aside></div>
+  <div class="check" data-check="15"></div>
+  <div class="keep"><div class="keep-fig" data-cotter="lift"></div><p><strong>Tighten this down.</strong> Start with one box. Take it apart only when you have a reason, and keep one log, one label per request and one honest check.</p></div>
+</section>
+<section id="cheat" class="cheat" aria-labelledby="cheatT" hidden>
+  <h2 id="cheatT" tabindex="-1">Cheat sheet</h2>
+  <p class="lead">The whole machine in two minutes. If you remember one line, take this one: write each fact once, in order, with a label, and derive everything else.</p>
+  <h3>Fifteen parts, one line each</h3>
+  <div class="tw"><table class="cheat-t"><thead><tr><th scope="col">Part</th><th scope="col">Its job</th><th scope="col">Remember</th></tr></thead><tbody><tr><th scope="row"><a href="#/1"><span class="no">1</span> Log</a></th><td>Fixes one order for every change</td><td>All copies follow it. No side doors.</td></tr><tr><th scope="row"><a href="#/2"><span class="no">2</span> Index</a></th><td>Built by snapshot, scan, backlog, keep up</td><td>Same recipe for followers and CDC.</td></tr><tr><th scope="row"><a href="#/3"><span class="no">3</span> Wiring</a></th><td>Joins parts through ordered, asynchronous events</td><td>A broken part lags. The rest carry on.</td></tr><tr><th scope="row"><a href="#/4"><span class="no">4</span> View</a></th><td>The saved result of code run over the log</td><td>Rebuild beside the old one, shift readers slowly.</td></tr><tr><th scope="row"><a href="#/5"><span class="no">5</span> Order gate</a></th><td>Handles order across shards</td><td>Free within a shard. Across shards, record the cause.</td></tr><tr><th scope="row"><a href="#/6"><span class="no">6</span> Gearbox</a></th><td>Your code, reacting to changes</td><td>Subscribe and keep a local copy. Replay with the values of that day.</td></tr><tr><th scope="row"><a href="#/7"><span class="no">7</span> Cache</a></th><td>Work done before anyone asks</td><td>One dial from "scan everything" to "every answer ready".</td></tr><tr><th scope="row"><a href="#/8"><span class="no">8</span> Handset</a></th><td>A device with its own copy and offset</td><td>Read once, then follow. Offline taps are requests.</td></tr><tr><th scope="row"><a href="#/9"><span class="no">9</span> Question slot</a></th><td>Treats reads as events</td><td>One-off read = join and forget. Subscription = join and stay.</td></tr><tr><th scope="row"><a href="#/10"><span class="no">10</span> Label printer</a></th><td>Request IDs from the user's device</td><td>Unique column, every hop, same transaction as the work.</td></tr><tr><th scope="row"><a href="#/11"><span class="no">11</span> Checker</a></th><td>Decides who wins</td><td>What can clash goes to one shard and is handled one at a time.</td></tr><tr><th scope="row"><a href="#/12"><span class="no">12</span> Ledgers</a></th><td>Many shards, no shared commit</td><td>One atomic append, hold, same ID everywhere, skip repeats.</td></tr><tr><th scope="row"><a href="#/13"><span class="no">13</span> Slack springs</a></th><td>Rules that may be late</td><td>Integrity always. Timeliness and coordination where they pay.</td></tr><tr><th scope="row"><a href="#/14"><span class="no">14</span> Auditor</a></th><td>Looks for damage</td><td>Hash the log, derive twice, compare with the outside world.</td></tr><tr><th scope="row"><a href="#/15"><span class="no">15</span> Lid</a></th><td>Knowing when to stop</td><td>One database that does the job beats five that nearly do.</td></tr></tbody></table></div>
+  <div class="cheat-2">
+    <div><h3>Choose quickly</h3><dl class="choose">
+      <dt>Does one database serve every query?</dt><dd>Use it. Add a request ID and go home on time.</dd>
+      <dt>Need a second store?</dt><dd>Feed it from the first through a change stream. Never write to both.</dd>
+      <dt>Could two requests clash?</dt><dd>Same shard, one reader, in order.</dd>
+      <dt>Does one action touch several shards?</dt><dd>One event first, then derived events with the same ID.</dd>
+      <dt>Is a wrong answer cheap to fix?</dt><dd>Accept now, check later, apologise if needed.</dd>
+      <dt>Is it impossible to undo?</dt><dd>Check first, and pay for the coordination.</dd>
+      <dt>Is the data late or wrong?</dt><dd>Late: wait. Wrong: repair, then find out why no check caught it.</dd>
+    </dl></div>
+    <div><h3>Pairs people mix up</h3><dl class="choose">
+      <dt>Federated or unbundled</dt><dd>Federated joins reads. Unbundled joins writes.</dd>
+      <dt>Batch or stream</dt><dd>Batch has an end. Stream does not. One engine can do both if it has replay, exactly-once results and event-time windows.</dd>
+      <dt>Lambda or kappa</dt><dd>Two code paths, or one. Lambda has mostly gone.</dd>
+      <dt>Transaction or log</dt><dd>A transaction gives you timeliness and integrity together. A log keeps the integrity and lets timeliness slip.</dd>
+      <dt>End-to-end argument</dt><dd>Only the endpoints can finish the guarantee. Lower layers make trouble rarer.</dd>
+      <dt>Integrity without 2PC</dt><dd>A request ID from the phone, one message to start it, history that never changes, and code that always decides the same way.</dd>
+    </dl></div>
+  </div>
+  <h3>Say it out loud</h3>
+  <p>Try to answer each one before you open it.</p>
+  <div class="ivs"><details><summary>How do you keep a cache or search index in step with the database?</summary><p>Never write to both from the app. Write to the database, capture its changes in commit order, and apply them to the copy with code that is safe to repeat. The copy lags a little and always converges.</p></details><details><summary>Exactly-once: is it real?</summary><p>The effect can be. Messages may be handled more than once, but if state changes and progress are saved together, or repeats are skipped by ID, the result looks as if each ran once. It only covers the stretch where that ID is known, so the ID must start at the client.</p></details><details><summary>How do you move money between two shards without two-phase commit?</summary><p>Append one request event to the payer's shard. A deterministic processor checks and holds the amount, then sends events with the same request ID to every account that should change. Each consumer skips IDs it has seen. The first append is the atomic step.</p></details><details><summary>How do you enforce "only one" at scale?</summary><p>Hash the thing that must be unique to choose a shard, and let one single-threaded reader decide in log order. Different values never have to be compared, so it scales by adding shards. Leaders that accept writes independently cannot refuse clashes on the spot.</p></details><details><summary>What is the difference between timeliness and integrity?</summary><p>Timeliness means people see recent data, and a failure heals by waiting. Integrity means nothing is lost or contradictory, and a failure stays until it is repaired. Most systems can relax the first and must not relax the second.</p></details><details><summary>When would you not unbundle?</summary><p>When one database covers the access patterns. Each extra system brings its own configuration, failures and upgrades. Combining systems gives breadth of workloads, and it rarely makes a single workload faster.</p></details><details><summary>How would you migrate a derived view safely?</summary><p>Rebuild the new version from the log beside the old one, compare them, move a small share of readers, increase it, and delete the old one last. Every step before that can be undone.</p></details></div>
+  <div class="spare"><h4>Spare part: what to do on Monday</h4>
+    <ol class="steps"><li>Draw where each important fact is first written, and which copies come from it.</li><li>Search for code that saves to the database and then calls a second store. List those places.</li><li>Pick your riskiest form (payment, order, booking) and add a request ID made in the client, with a unique column.</li><li>Recompute one important total from raw events tonight, and compare.</li><li>Restore last night's backup somewhere safe.</li></ol><p class="spare-tag">Extra. This goes beyond the chapter.</p></div>
+  <p class="onward"><a class="btn main" href="../14-doing-the-right-thing/index.html"><span>Next chapter:</span> Doing the Right Thing</a> <a class="btn" href="#/">Back to the machine</a></p>
+</section>
+</main>
+<nav class="dock" aria-label="Move between sheets"><a id="dockPrev" href="#/"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><button type="button" id="dockIndex" aria-expanded="false" aria-controls="index"><span id="dockNow"></span><i data-bar></i></button><a id="dockNext" href="#/2"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a></nav>
+<footer class="foot">
+  <p>Unofficial study companion to <cite>Designing Data-Intensive Applications</cite> (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <p><a href="../../index.html">All chapters</a> <a href="../12-stream-processing/index.html">Previous: Stream Processing</a> <a href="../14-doing-the-right-thing/index.html">Next: Doing the Right Thing</a> <a href="#/cheat">Cheat sheet</a> <button type="button" class="linkish" data-wipe>Reset my progress</button></p>
+</footer>
+<script src="models.js"></script>
+<script src="drawing.js"></script>
+<script src="ui.js"></script>
+<script src="checks.js"></script>
+<script src="labs-1.js"></script>
+<script src="labs-2.js"></script>
+<script src="labs-3.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

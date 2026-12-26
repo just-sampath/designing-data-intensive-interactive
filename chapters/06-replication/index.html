@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Same Page: database replication as a comic</title>
+<meta name="description" content="Learn database replication by directing a comic: drag messages late or early, knock out servers, fight over writes, and see what your users would see.">
+<meta name="theme-color" content="#5dbcf2">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M6 8h52v36H34L18 58V44H6z' fill='%23ffcb1f' stroke='%231c1340' stroke-width='5' stroke-linejoin='round'/%3E%3Ccircle cx='23' cy='25' r='5' fill='%231c1340'/%3E%3Ccircle cx='41' cy='25' r='5' fill='%231c1340'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Grandstander:ital,wght@0,400..900;1,500&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/play.css">
+</head>
+<body>
+<a class="skip-link" href="#page">Skip to the comic</a>
+<header class="bar">
+  <a class="mark" href="#cover">Same Page</a>
+  <nav id="ticks" class="ticks" aria-label="Stories"></nav>
+  <span id="where" class="where"></span>
+  <button class="btn quiet" data-toc>Contents</button>
+  <a class="home" href="../../index.html">All chapters</a>
+</header>
+<main id="page"><noscript><p class="noscript">This comic draws its panels with JavaScript. Turn it on to read about replication: how servers keep copies of the same data, and what readers see when a copy is late.</p></noscript></main>
+<footer class="foot">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <p><a href="../05-encoding-evolution/index.html">Previous: Encoding and Evolution</a> <a href="../07-sharding/index.html">Next: Sharding</a> <a href="../../index.html">All chapters</a> <a href="#cheat">Cheat sheet</a></p>
+</footer>
+<div id="wipe" aria-hidden="true"></div>
+<div id="live" class="vh" aria-live="polite"></div>
+<dialog id="dlg" aria-label="Same Page"></dialog>
+<script src="js/logic.js"></script>
+<script src="js/toon.js"></script>
+<script src="js/core.js"></script>
+<script src="js/director.js"></script>
+<script src="js/stories/01-copies.js"></script>
+<script src="js/stories/02-waiting.js"></script>
+<script src="js/stories/03-newkid.js"></script>
+<script src="js/stories/04-cupboard.js"></script>
+<script src="js/stories/05-bossdown.js"></script>
+<script src="js/stories/06-envelope.js"></script>
+<script src="js/stories/07-tart.js"></script>
+<script src="js/stories/08-backwards.js"></script>
+<script src="js/stories/09-bosses.js"></script>
+<script src="js/stories/10-passiton.js"></script>
+<script src="js/stories/11-pocket.js"></script>
+<script src="js/stories/12-truths.js"></script>
+<script src="js/stories/13-merge.js"></script>
+<script src="js/stories/14-nobody.js"></script>
+<script src="js/stories/15-fineprint.js"></script>
+<script src="js/stories/16-slow.js"></script>
+<script src="js/stories/17-world.js"></script>
+<script src="js/stories/18-whoknew.js"></script>
+<script src="js/stories/19-counters.js"></script>
+<script src="js/stories/20-annual.js"></script>
+<script src="js/stories/letters.js"></script>
+<script src="js/stories/cover.js"></script>
+<script>Comic.start();</script>
+</body>
+</html>

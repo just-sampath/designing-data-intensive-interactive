@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Site Visit: system design in 14 small interactive sites</title>
+<meta name="description" content="Fourteen free, hands-on sites that teach system design to backend developers who have never studied it. One for each chapter of Designing Data-Intensive Applications, each a world of its own.">
+<meta name="theme-color" content="#dfecef">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23f2a99c'/%3E%3Ccircle cx='16' cy='16' r='12' fill='%23a97843'/%3E%3Ccircle cx='17' cy='17' r='10' fill='%231c2f9c'/%3E%3Cpath d='M9 23a10 10 0 0 0 16 0l-8-8z' fill='%23ffc629'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&amp;family=Schibsted+Grotesk:wght@400..800&amp;display=swap">
+<link rel="stylesheet" href="home/home.css">
+</head>
+<body>
+<a class="skip" href="#sites">Skip to the 14 sites</a>
+<header class="sky">
+  <svg class="crane" viewBox="0 0 420 150" aria-hidden="true" focusable="false"><g fill="none" stroke="#2a1722" stroke-width="4" stroke-linejoin="round"><path d="M110 150V34M130 150V34M110 146l20-18-20-18 20-18-20-18 20-18-20-18"/><path d="M20 34H400M46 20H380M20 34l26-14 18 14 18-14 18 14 18-14 18 14 18-14 18 14 18-14 18 14 18-14 18 14 18-14 18 14 18-14 18 14 18-14 18 14 18-14 20 14"/><path d="M120 20V2L46 20M120 2L300 20" stroke-width="2.5"/></g><path d="M22 34h40v24H22zM132 38h24v26h-24z" fill="#2a1722"/><path d="M136 42h16v11h-16z" fill="#ffd9a0"/><path d="M330 34V88" stroke="#2a1722" stroke-width="2.5"/><path d="M330 86l-34 18h68z" fill="none" stroke="#2a1722" stroke-width="2.5"/><path d="M288 104h84v17h-84z" fill="#dcb176"/><path d="M288 110h84M288 116h84" stroke="#8f6236" stroke-width="2"/></svg>
+  <button class="motion" id="motion" type="button" role="switch" aria-checked="true"><span class="knob" aria-hidden="true"></span>Moving pictures</button>
+</header>
+<main id="wall">
+  <svg id="chalk" aria-hidden="true" focusable="false" preserveAspectRatio="none"></svg>
+  <section class="board first" aria-label="Start here">
+    <div class="hero">
+      <h1>Site Visit</h1>
+      <p class="lede">Learn system design by playing with it. Fourteen small sites, one for each chapter of <cite>Designing Data-Intensive Applications</cite>.</p>
+      <p class="who">Made for backend developers with about two years of work behind them, no system design background and very little time. Look through a hole in the fence, then step inside.</p>
+      <div class="begin">
+        <p class="acts"><a class="go" id="go" href="chapters/01-trade-offs/index.html">Start with 1: Counterweight</a> <a class="short" href="#routes">Short of time? Take a shorter route</a></p>
+        <p id="goNote">It is the gentlest way in and needs nothing before it.</p>
+        <p id="others" hidden></p>
+      </div>
+    </div>
+    <h2 class="vh" id="sites" tabindex="-1">The 14 sites, and what you can do after each</h2>
+    <article class="site" id="c01">
+      <div class="cap">
+        <span class="num" aria-hidden="true">1</span>
+        <h3><a href="chapters/01-trade-offs/index.html"><span class="vh">Chapter 1: </span>Trade-offs in data systems</a></h3>
+        <p class="world"><b>Counterweight</b>, a workshop of hanging mobiles</p>
+        <p class="can">Choose between the main kinds of data system, and say what each choice costs you.</p>
+      </div>
+    </article>
+    <article class="site" id="c02">
+      <div class="cap">
+        <span class="num" aria-hidden="true">2</span>
+        <h3><a href="chapters/02-nonfunctional-requirements/index.html"><span class="vh">Chapter 2: </span>Fast, reliable and scalable</a></h3>
+        <p class="world"><b>Long Tail Noodles</b>, a noodle counter on its opening night</p>
+        <p class="can">Turn wishes like “fast” and “reliable” into numbers you can measure and defend.</p>
+      </div>
+    </article>
+  </section>
+  <section class="notice" id="routes" aria-labelledby="routesT">
+    <div class="inner">
+      <div class="intro">
+        <h2 id="routesT">Short of time? Take a shorter route</h2>
+        <p>If you have the time, go from 1 to 14, because later sites lean on earlier ones. If you don’t, pick the line that sounds like your week. Each site explains its own terms, so skipping ahead is fine.</p>
+      </div>
+      <div id="tabs" role="tablist" aria-label="Shorter routes"></div>
+      <div id="panel" role="tabpanel" hidden>
+        <p id="why"></p>
+        <ol id="stops"></ol>
+        <div class="foot"><button type="button" id="mark" aria-pressed="false">Chalk this route on the fence</button><p id="sum"></p></div>
+        <p class="vh" id="said" role="status"></p>
+      </div>
+      <noscript><p>The routes need JavaScript. Without it, start with 1 and go in order. Every site is linked on this page.</p></noscript>
+    </div>
+  </section>
+  <section class="board b2" aria-label="Sites 3 to 5">
+    <article class="site" id="c03">
+      <div class="cap">
+        <span class="num" aria-hidden="true">3</span>
+        <h3><a href="chapters/03-data-models/index.html"><span class="vh">Chapter 3: </span>Data models and query languages</a></h3>
+        <p class="world"><b>Six Charts of One Sea</b>, one group of islands, mapped six ways</p>
+        <p class="can">Pick a data model for a real problem, and read SQL, Cypher, SPARQL and GraphQL.</p>
+      </div>
+    </article>
+    <article class="site" id="c04">
+      <div class="cap">
+        <span class="num" aria-hidden="true">4</span>
+        <h3><a href="chapters/04-storage-retrieval/index.html"><span class="vh">Chapter 4: </span>Storage and retrieval</a></h3>
+        <p class="world"><b>Core Log</b>, a drill going down through layers of rock</p>
+        <p class="can">Picture what a database does on every read and write, and choose indexes to match.</p>
+      </div>
+    </article>
+    <article class="site" id="c05">
+      <div class="cap">
+        <span class="num" aria-hidden="true">5</span>
+        <h3><a href="chapters/05-encoding-evolution/index.html"><span class="vh">Chapter 5: </span>Encoding and evolution</a></h3>
+        <p class="world"><b>Sorting Office No. 5</b>, a post office that packs data into bytes</p>
+        <p class="can">Change a schema, an API or a message without breaking older code or older data.</p>
+      </div>
+    </article>
+  </section>
+  <section class="board b3" aria-label="Sites 6 to 8">
+    <article class="site" id="c06">
+      <div class="cap">
+        <span class="num" aria-hidden="true">6</span>
+        <h3><a href="chapters/06-replication/index.html"><span class="vh">Chapter 6: </span>Replication</a></h3>
+        <p class="world"><b>Same Page</b>, a comic you direct, starring three servers</p>
+        <p class="can">Choose how copies of your data stay in step, and explain what users see when they don’t.</p>
+      </div>
+    </article>
+    <article class="site" id="c07">
+      <div class="cap">
+        <span class="num" aria-hidden="true">7</span>
+        <h3><a href="chapters/07-sharding/index.html"><span class="vh">Chapter 7: </span>Sharding</a></h3>
+        <p class="world"><b>Jarworks</b>, a sweet factory with too few jars</p>
+        <p class="can">Decide whether to split a database, pick the key, and cope when one part runs hot.</p>
+      </div>
+    </article>
+    <article class="site" id="c08">
+      <div class="cap">
+        <span class="num" aria-hidden="true">8</span>
+        <h3><a href="chapters/08-transactions/index.html"><span class="vh">Chapter 8: </span>Transactions</a></h3>
+        <p class="world"><b>Interleaf Mysteries</b>, a shelf of pulp whodunits</p>
+        <p class="can">Spot the race condition in a piece of code, and pick the cheapest fix that stops it.</p>
+      </div>
+    </article>
+  </section>
+  <section class="board b4" aria-label="Sites 9 to 11">
+    <article class="site" id="c09">
+      <div class="cap">
+        <span class="num" aria-hidden="true">9</span>
+        <h3><a href="chapters/09-distributed-trouble/index.html"><span class="vh">Chapter 9: </span>The trouble with distributed systems</a></h3>
+        <p class="world"><b>Perhaps Hall</b>, an old manor where messages go missing</p>
+        <p class="can">Set timeouts, retries and locks that still hold when networks and clocks let you down.</p>
+      </div>
+    </article>
+    <article class="site" id="c10">
+      <div class="cap">
+        <span class="num" aria-hidden="true">10</span>
+        <h3><a href="chapters/10-consistency-consensus/index.html"><span class="vh">Chapter 10: </span>Consistency and consensus</a></h3>
+        <p class="world"><b>Hoot Moot</b>, five forgetful owls trying to agree</p>
+        <p class="can">Explain how a group of machines elects a leader and never loses a confirmed write.</p>
+      </div>
+    </article>
+    <article class="site" id="c11">
+      <div class="cap">
+        <span class="num" aria-hidden="true">11</span>
+        <h3><a href="chapters/11-batch-processing/index.html"><span class="vh">Chapter 11: </span>Batch processing</a></h3>
+        <p class="world"><b>Sorted by Morning</b>, the night shift in a freight yard</p>
+        <p class="can">Work through more data than one machine can hold, and survive crashes halfway.</p>
+      </div>
+    </article>
+  </section>
+  <section class="board b5" aria-label="Sites 12 to 14">
+    <article class="site" id="c12">
+      <div class="cap">
+        <span class="num" aria-hidden="true">12</span>
+        <h3><a href="chapters/12-stream-processing/index.html"><span class="vh">Chapter 12: </span>Stream processing</a></h3>
+        <p class="world"><b>Playhead</b>, a machine that runs on tape</p>
+        <p class="can">Design an event pipeline: queue or log, which clock, which window, and how it recovers.</p>
+      </div>
+    </article>
+    <article class="site" id="c13">
+      <div class="cap">
+        <span class="num" aria-hidden="true">13</span>
+        <h3><a href="chapters/13-streaming-philosophy/index.html"><span class="vh">Chapter 13: </span>A philosophy of streaming systems</a></h3>
+        <p class="world"><b>Some Assembly Required</b>, a database that comes in kit form</p>
+        <p class="can">Feed every index, cache and view from one log, and keep them right through crashes.</p>
+      </div>
+    </article>
+    <article class="site" id="c14">
+      <div class="cap">
+        <span class="num" aria-hidden="true">14</span>
+        <h3><a href="chapters/14-doing-the-right-thing/index.html"><span class="vh">Chapter 14: </span>Doing the right thing</a></h3>
+        <p class="world"><b>You, Approximately</b>, an exhibition that gets you wrong</p>
+        <p class="can">See who pays for a system’s mistakes, and design in appeals, consent and deletion dates.</p>
+      </div>
+    </article>
+  </section>
+</main>
+<footer>
+  <div class="inner">
+    <div>
+      <h2>Your progress stays with you</h2>
+      <p>There is no account. Each site saves its place in this browser, on this device, and this page only reads it. To start a site again, use the reset inside it. Site 14 is about tracking, so it saves nothing until you do something there.</p>
+    </div>
+    <div>
+      <h2>About the book</h2>
+      <p>Unofficial study companion to <cite>Designing Data-Intensive Applications</cite> (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+    </div>
+  </div>
+</footer>
+<script src="home/data.js"></script>
+<script src="home/art-1.js"></script>
+<script src="home/art-2.js"></script>
+<script src="home/home.js"></script>
+</body>
+</html>

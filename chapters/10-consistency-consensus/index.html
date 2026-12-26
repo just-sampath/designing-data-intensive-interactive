@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hoot Moot: consistency and consensus, settled by owls</title>
+<meta name="description" content="A playable woodcut forest that teaches linearizability, CAP, logical clocks, ID generators, consensus, Raft-style elections and coordination services to backend developers.">
+<meta name="theme-color" content="#1c3022">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%231c3022' d='M4 7l57-4 1 56-58 3z'/%3E%3Cpath fill='%23e3a32f' d='M13 13l11 7h17l11-7-1 27-10 14H23L12 40z'/%3E%3Ccircle cx='23' cy='31' r='8' fill='%23e8ecd6'/%3E%3Ccircle cx='41' cy='31' r='8' fill='%23e8ecd6'/%3E%3Ccircle cx='24' cy='31' r='4' fill='%23152018'/%3E%3Ccircle cx='40' cy='31' r='4' fill='%23152018'/%3E%3Cpath fill='%23a81f43' d='M28 38h8l-4 9z'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;0,800;1,500&family=Grenze+Gotisch:wght@600..900&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/labs.css">
+<script>document.documentElement.className = "js";</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the lesson</a>
+<header class="bar">
+  <a class="bar-home" href="#home">Hoot Moot</a>
+  <p class="bar-now" id="barNow">The great oak</p>
+  <button class="bar-btn" id="openTree" type="button" aria-haspopup="dialog">Branches</button>
+</header>
+<div class="shell">
+<nav class="rail" aria-label="Sittings"><a class="rail-home" href="#home">Hoot Moot</a><ol id="railList"></ol><p class="rail-foot"><a href="#cheat">Cheat sheet</a><a href="../../index.html">All chapters</a></p></nav>
+<main id="main" tabindex="-1">
+
+<section class="home" id="home" data-view>
+  <div class="hero">
+    <div class="hero-art" id="heroArt" aria-hidden="true"></div>
+    <div class="hero-words">
+      <h1>Hoot Moot</h1>
+      <p class="hero-lead">A moot is a meeting that settles things. Here, five forgetful owls must agree on one version of events while some of them nod off. That is the whole problem of consistency and consensus.</p>
+    </div>
+    <div class="hero-moot" id="heroMoot"></div>
+  </div>
+  <div class="pace" id="pace">
+    <h2>How long do you have?</h2>
+    <p>Pick a pace. You can change it at any time, and nothing is ever locked.</p>
+    <div class="pace-picks" id="pacePicks"></div>
+    <p class="pace-left" id="paceLeft" aria-live="polite"></p>
+    <p class="pace-go"><a class="btn" id="goOn" href="#copies">Start with one copy</a></p>
+  </div>
+  <div class="oak" id="oak">
+    <h2>Sixteen sittings, one oak</h2>
+    <p class="oak-note">Read from the top. Each sitting answers one question. If you already know one, choose “I know this” inside it and prove it in two questions.</p>
+    <ol class="oak-list" id="oakList"></ol>
+  </div>
+</section>
+
+<section class="sitting" id="copies" data-view data-part="1" data-name="One copy" data-full-min="6" data-quick-min="5">
+  <header class="sit-head"><div class="sit-words"><h2>Is there one copy, or does it only look that way?</h2><p class="sit-lead">You have three copies of the same row. What should a reader be allowed to notice?</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="copies-try">
+    <div class="say">
+      <h3>Three keepers, one notice</h3>
+<p>With one database server, life is easy: write a row, read it back, there it is. Then somebody asks what happens when that server dies, so you keep the data on three machines. Each full copy is a <dfn>replica</dfn>.</p>
+      <p>Copies talk over a network, so they never change at exactly the same moment. The gap is called <dfn>replication lag</dfn>. Here three owls each keep a notice saying where tonight’s moot is held. Bracken holds the main one and sends changes to the others.</p>
+    </div>
+    <div class="lab" data-lab="keepers">
+      <h3>Catch the notice going backwards</h3>
+      <p class="try">Move the moot, then quickly ask Bracken, then Tansy. Repeat with “Act like one copy” switched on.</p>
+      <div class="rig"></div>
+      <p class="notice">The stale answer only looks wrong because somebody already heard the newer one. In one-copy mode the reader pays with a longer flight instead.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="copies-two">
+    <div class="say">
+    <h3>One price tag, two ways to run it</h3>
+    <p>A shop keeps the price of a lantern on three copies of its database. A clerk changes it from 40 to 30. Here is what follows under two different promises.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Eventual and strong consistency on the same price tag"><table><thead><tr><th scope="col">What comes up</th><th scope="col"><dfn>Eventual consistency</dfn></th><th scope="col"><dfn>Strong consistency</dfn></th></tr></thead><tbody>
+    <tr><th scope="row">What is promised</th><td>Once the changes stop, all copies end up the same. No date is given</td><td>It behaves like one single copy, all the time</td></tr>
+    <tr><th scope="row">A visitor loads the page a second later</th><td>She may see 40. Your code decides which price to honour</td><td>She sees 30</td></tr>
+    <tr><th scope="row">Two clerks change it at once, on different copies</th><td>Both are told “OK”. You write the rule that settles the clash</td><td>One change is applied after the other, on every copy</td></tr>
+    <tr><th scope="row">One copy loses touch with the rest</th><td>It goes on answering</td><td>Some requests wait, or fail</td></tr>
+    <tr><th scope="row">A clerk edits the price on a train with no signal</th><td>It works, and is merged later</td><td>It cannot be done</td></tr>
+    <tr><th scope="row">An ordinary read</th><td>The nearest copy answers at once</td><td>The copies may have to talk first</td></tr>
+    </tbody></table></div>
+    <p>So the real question is <strong>who does the work</strong>. With eventual consistency your own code does it, in every feature that touches the data. With strong consistency the database does it, and charges you in waiting time and the odd outage. If all the copies sit in one building on a good network, that charge is small.</p>
+    <p>You can decide this fact by fact. The same shop can insist on one honest price at the till and let “people also bought” run an hour behind.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="copies-name">
+    <div class="say">
+      <h3>Give the strong promise an exact name</h3>
+      <p>“Strong” is a mood, not a definition. The precise version is <dfn>linearizability</dfn>. It says that nobody using the store could ever prove that there is more than one copy. That comes down to three things:</p>
+      <ol><li><strong>One apparent copy.</strong> However many machines there are, the answers look as if they came from one.</li><li><strong>Each operation happens at an instant.</strong> Nobody sees a write half done.</li><li><strong>Always fresh.</strong> Once a write has been confirmed, or once any reader has seen the new value, every later request sees that value or something newer. No old cache, no slow replica.</li></ol>
+      <p>The third point is the one people forget. It covers <em>everyone</em>, not only the person who made the change. If I have seen the new time and then tell you to look, you must see it too.</p>
+      <p>The same idea travels under other names: atomic consistency, immediate consistency, external consistency, and plain strong consistency. When a product page uses one of these, ask which exact promise it means.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="how the three parts of this oak hang together" id="copies-map">
+    <div class="say">
+    <h3>Work backwards from one small wish</h3>
+    <p>Take a modest wish: <strong>the nightly billing job must run on exactly one server.</strong> Everything in this oak is needed to grant it.</p>
+    <dl class="menu"><dt>Freshness</dt><dd>Some server holds the job. Anyone who asks “who has it?” must never get last night’s answer. What that promise is, who can keep it and what it costs: sittings 1 to 6, the berry-coloured ones.</dd><dt>Order</dt><dd>If the holder stalls and another server takes over, the first one’s late messages must be recognisable as old. So you need numbers that say which came first, although no two clocks agree. Sittings 7 to 9, in ochre.</dd><dt>Agreement</dt><dd>The machine that remembers the holder can die too. So several machines must remember it together and settle on one name. Sittings 10 to 16, in green.</dd></dl>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="why testing will not find these bugs" id="copies-why">
+    <div class="say">
+    <h3>The bug you will never see on your laptop</h3>
+    <p>Suppose one message in a thousand is badly delayed, and one request in ten thousand meets a crash. Your replication code is right in both cases. It is wrong only when both happen to the same request. If the two are unrelated, that is one request in ten million.</p>
+    <p>You will not hit that in testing. At 500 requests a second, though, production hits it about every five and a half hours, and each time it looks like a one-off.</p>
+    <p>That is why this subject leans on exact definitions and proofs, where “we tested it” is not enough. These sittings give you the reasoning in plain words. It is enough to choose a system and ask it hard questions. It is not enough to write your own replication protocol.</p>
+    </div>
+  </div>
+  <div class="check" data-check="copies"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Copies are always slightly out of step. Linearizable means nobody can catch them at it: one apparent copy, each operation at one instant, never an answer older than one already seen.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="history" data-view data-part="1" data-name="Possible histories" data-full-min="7" data-quick-min="6">
+  <header class="sit-head"><div class="sit-words"><h2>Could a single copy have given these answers?</h2><p class="sit-lead">You are the clerk. You see when each request was sent and answered, and must decide whether one honest copy could explain it all.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="history-lab">
+    <div class="say">
+      <h3>Read the bars</h3>
+<p>We watch one value and ignore the rest of the database, because the promise is made value by value. Think of a single Redis key. Papers call it a <dfn>register</dfn>. It starts at 0.</p>
+      <p>Each bar is one request. It begins when the owl sends it and ends when the owl hears back. Somewhere inside the bar the database really did the work, but the owl cannot see when.</p>
+      <ul><li><strong>set 3</strong> writes 3.</li><li><strong>saw 3</strong> is a read that came back as 3.</li><li><strong>1 to 2</strong> is a <dfn>compare-and-set</dfn>, or CAS: change it to 2 only if it is 1 right now, as one unbreakable step. If the value was something else, it is refused and nothing changes.</li></ul>
+      <p>Judge the six cases first. The rules come after.</p>
+    </div>
+    <div class="lab" data-lab="history">
+      <h3>The clerk’s table</h3>
+      <p class="try">Decide each case, then open the drawing board and make your own histories by dragging on a perch line.</p>
+      <div class="rig"></div>
+      <p class="notice">The clerk is a real checker. It looks for one instant inside every bar so that, read left to right, all the answers come true.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="history-rules">
+    <div class="say">
+      <h3>The rules you just used</h3>
+<ol><li><strong>No overlap, no choice.</strong> If one request finished before another was sent, the order is settled. The later one must see the effect of the earlier one.</li>
+      <li><strong>Overlap means freedom.</strong> Requests that overlap are <dfn>concurrent</dfn>. A read that overlaps a write may honestly return the old value or the new one.</li>
+      <li><strong>The value flips once.</strong> As soon as one reader has seen the new value, every request sent after that reader’s answer must see it too, on any client, even if the writer is still waiting for its reply.</li></ol>
+      <p>Put one mark inside each bar, at the instant it took effect. Join the marks. If the line can always run forwards in time, and every read returns the most recent write, the history is linearizable.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="history-worked">
+    <div class="say">
+      <h3>One case, worked slowly</h3>
+      <p>Suppose the clerk is handed these three requests. The value starts at 0.</p>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Three requests with their times"><table><thead><tr><th scope="col">Who</th><th scope="col">Request</th><th scope="col">Sent</th><th scope="col">Answered</th></tr></thead><tbody>
+      <tr><th scope="row">Bracken</th><td>set 7</td><td>second 2</td><td>second 9</td></tr>
+      <tr><th scope="row">Sorrel</th><td>read, saw 7</td><td>second 3</td><td>second 4</td></tr>
+      <tr><th scope="row">Tansy</th><td>read, saw 0</td><td>second 5</td><td>second 6</td></tr>
+      </tbody></table></div>
+      <ol><li>Sorrel saw 7, so the write must have taken effect before her read did. Her answer came at second 4, so the write’s instant is somewhere between second 2 and second 4.</li>
+      <li>Tansy’s request was not sent until second 5. Whatever instant we pick for it, it comes after Sorrel’s, and so after the write.</li>
+      <li>A single copy would therefore have told Tansy 7. She saw 0. There is no way to place the marks, so the history is <strong>not linearizable</strong>.</li></ol>
+      <p>Bracken was still waiting for his “OK” the whole time, and that does not help. Now change one thing: let Tansy send her request at second 3 instead. Her bar overlaps Sorrel’s, so her instant can go first, then the write, then Sorrel’s. The same answers are suddenly legal.</p>
+      <p>That is the whole method. Look for forced orders first, then see whether the overlaps leave enough room.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="history-odd">
+    <div class="say">
+    <h3>What you may conclude, and when</h3>
+    <p>In real life you see only your own requests, never the whole table. Here is what a linearizable store lets you be sure of at each moment.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="What a client may conclude at each moment"><table><thead><tr><th scope="col">Moment</th><th scope="col">You can be sure</th><th scope="col">You cannot be sure</th></tr></thead><tbody>
+    <tr><th scope="row">Your write is sent, with no reply yet</th><td>Nothing</td><td>Whether it has happened. Somebody may already be reading it, and that is legal: only your “OK” is late</td></tr>
+    <tr><th scope="row">Your write is confirmed</th><td>Every request sent from now on sees it, or something newer</td><td>That it is still the current value</td></tr>
+    <tr><th scope="row">Your read has come back</th><td>The value was current at some instant while you waited</td><td>That it still is. Nothing has been reserved for you</td></tr>
+    <tr><th scope="row">You pressed send before she did</th><td>Yours came first, but only if you had your reply before she pressed send</td><td>Otherwise, anything. The two overlap, and hers may be applied first</td></tr>
+    </tbody></table></div>
+    <p>The third row causes the most bugs. “Read the stock, then lower it” leaves a gap in which anyone may act. A compare-and-set closes the gap: it checks and changes in one step, and refuses you if you were too late.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="testing real databases, and weaker promises" id="history-real">
+    <div class="say">
+      <h3>Testing real systems, and weaker promises</h3>
+      <p>You can test a real store this way. Record when every request started and ended, then search for a valid order. The search gets expensive quickly, because overlapping requests can be ordered in very many ways.</p>
+      <p>There are milder promises too, and each one rules out a particular surprise:</p>
+      <ul><li><dfn>Read your own writes</dfn>: after you save something, you never see the version from before.</li><li><dfn>Monotonic reads</dfn>: once you have seen a newer version, you are not shown an older one.</li><li><dfn>Consistent prefix reads</dfn>: you never see a reply before the message it answers.</li></ul>
+      <p>A linearizable store gives you all of these at once, and it is the strictest promise you will commonly meet. The milder ones are cheaper, and are often enough for a user looking at their own data.</p>
+      <aside class="trail"><h4>Beyond the chapter</h4><p>Jepsen is a well-known project that breaks databases on purpose and checks the recorded histories. Its tools treat a request that never got a reply as “may or may not have happened”. You can mark a write that way on the drawing board. Checking a history for linearizability is NP-complete in general, meaning no quick method is known for every case, so test histories are kept short.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="history"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>A history is linearizable if you can pick one instant inside every request so that a single copy, working left to right, would have given exactly those answers.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="serial" data-view data-part="1" data-name="Two similar words" data-full-min="5" data-quick-min="0">
+  <header class="sit-head"><div class="sit-words"><h2>Linearizable or serializable: which one do you need?</h2><p class="sit-lead">The two words sound alike and promise different things. Interviewers know this.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="serial-lab">
+    <div class="say">
+      <h3>Two judges, two questions</h3>
+<p>A <dfn>transaction</dfn> groups several reads and writes, perhaps over many rows, into one unit. Two judges look at the same evening:</p>
+      <ul><li>The <strong>serial judge</strong> asks: could these whole transactions have run one after another, in <em>some</em> order?</li><li>The <strong>fresh judge</strong> asks: for each single row, did every read see the latest finished write?</li></ul>
+      <p>Two stores, Ash and Elm, start with one acorn each.</p>
+    </div>
+    <div class="lab" data-lab="judges">
+      <h3>Four evenings before the judges</h3>
+      <p class="try">For each evening, say what you expect from both judges, then ask them.</p>
+      <div class="rig"></div>
+      <p class="notice">All four combinations happen. Neither promise contains the other.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="serial-text">
+    <div class="say">
+      <h3>Side by side</h3>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Serializable compared with linearizable"><table><thead><tr><th scope="col"></th><th scope="col">Serializable</th><th scope="col">Linearizable</th></tr></thead><tbody>
+      <tr><th scope="row">Is about</th><td>Isolation between transactions</td><td>Freshness of one object</td></tr>
+      <tr><th scope="row">Covers</th><td>Many rows at once</td><td>One row, key or document</td></tr>
+      <tr><th scope="row">Order</th><td>Any serial order will do, even one that ignores the clock on the wall</td><td>Must respect what finished before what</td></tr>
+      <tr><th scope="row">Old reads</th><td>Allowed</td><td>Never</td></tr>
+      <tr><th scope="row">Write skew</th><td>Prevented</td><td>Not prevented</td></tr>
+      </tbody></table></div>
+      <p><dfn>Write skew</dfn> is when two transactions each check a rule across several rows, each change a different row, and together break the rule. You just saw it in “Two careful owls”. Every single read there was fresh. Freshness was never the problem.</p>
+      <p>“The old report” is the mirror image. The report read an old but tidy picture of the data. Pretend it ran before the other transaction and everything adds up, so the serial judge is content, even though the other transaction had finished long before.</p>
+      <p>Ask for both at once and you have <dfn>strict serializability</dfn>, also called strong one-copy serializability: one serial order, and it matches real time.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="serial-products">
+    <div class="say">
+      <h3>What real databases offer</h3>
+      <p>A database on one machine usually gives you linearizable rows without trying. Spread over many machines, it varies:</p>
+      <ul><li><strong>Google Spanner and FoundationDB</strong> offer strict serializability.</li><li><strong>CockroachDB</strong> offers serializable transactions plus some freshness guarantees, but stops short of the strict version, because that would need costly coordination between transactions.</li><li><strong>Optimistic systems</strong> need a close look at their documentation. With <dfn>serializable snapshot isolation</dfn>, each transaction reads from a picture of the data taken when it started, so that readers never block writers. At commit time the database checks whether the results still fit some serial order. Reading from a picture means the read can be old, unless the system does extra work.</li></ul>
+      <p>The two settings are mostly separate dials. A product can pair weak isolation with fresh single-row reads, or full serializability with old ones. There is a third neighbour called sequential consistency, a different promise again, which we leave aside here.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="serial-choose">
+    <div class="say">
+      <h3>Which one to ask for</h3>
+      <p>Say your rule out loud and listen for what it covers.</p>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Which promise fits which rule"><table><thead><tr><th scope="col">Your rule sounds like</th><th scope="col">Ask for</th></tr></thead><tbody>
+      <tr><th scope="row">“Only one person may hold this key”</th><td>Linearizable compare-and-set on that key</td></tr>
+      <tr><th scope="row">“These two balances must never add up to less than zero”</th><td>Serializable transactions</td></tr>
+      <tr><th scope="row">“Read three tables and get one consistent picture, even a slightly old one”</th><td>Snapshot or serializable reads</td></tr>
+      <tr><th scope="row">“Check several rows, and never act on yesterday’s state”</th><td>Strict serializability</td></tr>
+      </tbody></table></div>
+      <p>In an interview, one sentence each is enough: serializable is about <em>groups</em> of operations not interfering with each other, and linearizable is about <em>single</em> operations being up to date.</p>
+    </div>
+  </div>
+  <div class="check" data-check="serial"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Serializable: whole transactions behave as if run one at a time. Linearizable: each single object is always fresh. Strict serializability is both.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="need" data-view data-part="1" data-name="When stale hurts" data-full-min="8" data-quick-min="0">
+  <header class="sit-head"><div class="sit-words"><h2>When does a stale answer really hurt?</h2><p class="sit-lead">A like count that lags is a shrug. Two owners of one lock is a bad night. Learn to tell them apart.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="need-lab">
+    <div class="say">
+    <h3>The old price that came back</h3>
+    <p>You have probably shipped this one. The price of a lantern drops from 40 to 30. Your service updates the row in the main database, then deletes the key <code>price:lantern</code> from Redis, so that the next visitor gets a fresh copy.</p>
+    <p>The next visitor misses the cache. The service fills it again, reading from a replica, as it does for all reads. The replica has not heard of the change yet. So 40 goes back into the cache, and there it stays until the key expires.</p>
+    </div>
+    <div class="lab" data-lab="race">
+    <h3>Two hundred price changes</h3>
+    <p class="try">Raise the replica lag, then compare the four habits.</p>
+    <div class="rig"></div>
+    <p class="notice">Waiting and deleting again shrinks the problem. It never removes the race, because nothing makes the replica finish first.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="need-channels">
+    <div class="say">
+    <h3>Two routes and no referee</h3>
+    <p>Look at what happened from above. One write sent out news along <strong>two routes</strong>: through the replicas, and through the deleted key. The second one said “go and look again”, and it arrived before there was anything new to see. Without that second route nobody would have noticed the lag. A replica that is behind for 30 ms harms no one until something else tells people to look.</p>
+    <p>Once you know the shape, you see it everywhere:</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Everyday cases where news overtakes data"><table><thead><tr><th scope="col">The write</th><th scope="col">The faster route</th><th scope="col">What people see</th></tr></thead><tbody>
+    <tr><th scope="row">A form is saved</th><td>The browser is redirected to the new page</td><td>“Not found”, and a refresh cures it</td></tr>
+    <tr><th scope="row">An order changes state</th><td>A webhook tells a partner, who calls your API back</td><td>The partner stores the old state</td></tr>
+    <tr><th scope="row">A job’s input is stored</th><td>A queue message starts the job, or a push notification opens the app</td><td>An error, or a result built from old data</td></tr>
+    </tbody></table></div>
+    <p>The simplest cure to reason about is a linearizable store: once the write is confirmed, everyone sees it, whichever route the news took. If the second route is yours, you can also carry a <strong>version</strong> along it, and have the reader wait until its copy has got that far. That is cheaper on every read, and one more thing to build and to forget.</p>
+    <p>Watch out for the quiet form. An error gets noticed. An old value, read without complaint and stored somewhere else, can stay wrong for good.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="need-locks">
+    <div class="say">
+    <h3>The pair test</h3>
+    <p>How do you know whether a rule needs the strong promise? Imagine <strong>two requests at the same moment</strong>, each handled by a copy that has not heard of the other. Let both through. Is anybody hurt?</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="The pair test on six rules"><table><thead><tr><th scope="col">The rule</th><th scope="col">Both are let through</th><th scope="col">So</th></tr></thead><tbody>
+    <tr><th scope="row">The short link <code>/nightjar</code> points to one page</th><td>Two people own one link</td><td>Needs one fresh answer</td></tr>
+    <tr><th scope="row">One database node accepts the writes</th><td>Two nodes in charge at once: <dfn>split brain</dfn></td><td>Needs one fresh answer</td></tr>
+    <tr><th scope="row">A gift card cannot go below zero</th><td>The same 20 is spent twice</td><td>Needs one fresh answer</td></tr>
+    <tr><th scope="row">A comment must belong to an existing post</th><td>Two comments on one post. Fine</td><td>A foreign key like this can be enforced without it</td></tr>
+    <tr><th scope="row">A rating is from 1 to 5</th><td>Each can be checked on its own. Fine</td><td>Does not need it</td></tr>
+    <tr><th scope="row">A pottery class takes twelve</th><td>Thirteen come, and one gets a free place next week</td><td>Not if the apology is cheap</td></tr>
+    </tbody></table></div>
+    <p>The first three are really the same request: <em>“change this, but only if it is still what I think it is”</em>, whether that is “owned by nobody” or “20 left”. That is a compare-and-set. A linearizable store handles the two requests one at a time, so the second finds that things have changed and is refused.</p>
+    <p>The second row deserves a name. The node that accepts the writes and passes them on is the <dfn>leader</dfn>, and its copies are followers. Candidates usually race for a <dfn>lease</dfn>, a lock that expires unless it is renewed. Whatever stores that lease has to be linearizable, or two nodes can both believe they won it. ZooKeeper and etcd are the usual homes for it. Libraries such as Apache Curator add tested recipes, because there are traps beyond the lock itself. Sitting 15 shows the worst one.</p>
+    </div>
+  </div>
+  <div class="beat" id="need-sort">
+    <div class="say">
+      <h3>Sort your own backlog</h3>
+<p>Six ordinary tickets. For each one, decide whether it needs a single fresh answer or can live with an old one.</p>
+    </div>
+    <div class="lab" data-lab="sorter">
+      <h3>Must it be fresh?</h3>
+      <p class="try">Pick a side for each ticket.</p>
+      <div class="rig"></div>
+      <p class="notice">Ask what happens if two owls act on different answers. If the damage can be undone cheaply, loosen the rule.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="the small print on ZooKeeper reads and lock-heavy databases" id="need-fine">
+    <div class="say">
+      <h3>Small print</h3>
+<p>Even these tools do not always give you the promise unless you ask. In ZooKeeper any server may answer a read, and it may be a little behind. Call <code>sync</code> first if that matters. In etcd it is the other way round: you get the careful read unless you ask for the quick one, a “serializable” read. Look this up for any tool you lean on.</p>
+      <p>Some databases use distributed locks far more often. Oracle Real Application Clusters lets several nodes share the same disks, with a lock for each disk page. Those locks sit in the path of every transaction, so such clusters normally get a private network of their own.</p>
+      <aside class="trail"><h4>Beyond the chapter</h4><p>In ZooKeeper you can call <code>sync</code> before a read to make the server catch up first. The project’s own notes say even that has a rare gap if the leader has just been replaced without knowing it.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="need"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>You need linearizability when several parties must agree on one current fact, such as a lock or a unique name, or when news of a write can travel faster than the write itself.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="replicas" data-view data-part="1" data-name="Who keeps it" data-full-min="9" data-quick-min="8">
+  <header class="sit-head"><div class="sit-words"><h2>Which setups can keep the promise?</h2><p class="sit-lead">One copy is linearizable for free, and gone the moment its machine is. So which kinds of replication can fake it?</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="replicas-designs">
+    <div class="say">
+      <h3>Four ways to keep copies</h3>
+<p>The easy way to look like one copy is to have one copy. If its machine fails, you are down, or worse. So we replicate, and there are four broad styles. Make a guess for each before you turn it over.</p>
+      <p>Three words first. A <dfn>leader</dfn> is the one node that takes the writes and sends them on. Its <dfn>followers</dfn> hold the copies. When a leader dies and a follower takes its place, that is a <dfn>failover</dfn>.</p>
+    </div>
+    <div class="lab" data-lab="designs">
+      <h3>Can it look like one copy?</h3>
+      <p class="try">Choose “yes, with care” or “no” for each style.</p>
+      <div class="rig"></div>
+      <p class="notice">Even the good candidates fail if a node goes on acting as leader after it has been replaced.</p>
+    </div>
+  </div>
+  <div class="beat" id="replicas-quorum">
+    <div class="say">
+    <h3>“But we read and write a majority”</h3>
+    <p>In a leaderless store, clients talk to several copies directly. With <var>n</var> copies, a write waits for <var>w</var> of them to reply, and a read asks <var>r</var> of them. The group you must hear from is called a <dfn>quorum</dfn>.</p>
+    <p>If w + r is more than n, the two groups must share a copy. So every read touches at least one copy that has the latest <em>finished</em> write. This is often sold as strong consistency.</p>
+    <p>Try to break it. Here n is 5, w is 3 and r is 3. Sorrel looks twice.</p>
+    </div>
+    <div class="lab" data-lab="quorum">
+    <h3>Beat the quorum</h3>
+    <p class="try">Drag the acorns to choose when the write reaches each copy. Make Sorrel see the new value on her first look and the old one on her second.</p>
+    <div class="rig"></div>
+    <p class="notice">The overlap covers finished writes. While a write is still spreading, two looks can land on different halves of it.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="replicas-steps">
+    <div class="say">
+    <h3>Count the copies that know</h3>
+    <p>The trick is to ask, at each moment, how many copies hold the new value. This is one way to break it:</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="How many copies hold the new value at each moment"><table><thead><tr><th scope="col">Moment</th><th scope="col">Copies that know</th><th scope="col">Sorrel asks</th><th scope="col">She sees</th></tr></thead><tbody>
+    <tr><th scope="row">First look</th><td>1 and 2</td><td>1, 2 and 3</td><td><strong>New.</strong> She takes the highest version in the replies</td></tr>
+    <tr><th scope="row">Second look</th><td>Still 1 and 2</td><td>3, 4 and 5</td><td><strong>Old.</strong> None of these three has heard</td></tr>
+    <tr><th scope="row">Later</th><td>Three or more</td><td>Any three</td><td><strong>New,</strong> always. Now the overlap is certain</td></tr>
+    </tbody></table></div>
+    <p>Between the first row and the last, the write is only half done. Two copies know, three are needed, and Bracken has not been told “OK”. Nobody broke a rule, and 3 + 3 is more than 5. But a value that had been seen has gone away again, which is the flip that sitting 2 forbids. It makes no difference that the same owl looked twice. Two different readers would have been caught in the same way.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="replicas-fix">
+    <div class="say">
+      <h3>What it takes to repair</h3>
+      <p>Two extra steps make plain reads and writes linearizable:</p>
+      <ol><li><strong>Repair before answering.</strong> A reader that spots disagreement must bring the lagging copies up to date <em>before</em> it returns (<dfn>synchronous read repair</dfn>). Then a full quorum knows, and whoever reads next must meet the new value.</li><li><strong>Look before writing.</strong> A writer must first ask a quorum for the newest version, so that its own version number is higher.</li></ol>
+      <p>Both cost time. So check which of the two your database really does, and what it means by “newest”. Riak leaves the repair for later. Cassandra’s quorum reads do wait for it, and then trust each server’s wall clock to say which write came last. The next experiment shows how that breaks the promise in a different way.</p>
+      <p>And even with both steps you only get reads and writes. A compare-and-set needs real consensus, because someone has to decide which of two attempts came first. The safe assumption: a leaderless store is not linearizable.</p>
+    </div>
+  </div>
+  <div class="beat" id="replicas-lww">
+    <div class="say">
+      <h3>The clock that ate a write</h3>
+<p><dfn>Last write wins</dfn> keeps whichever write has the larger timestamp. The timestamps come from different machines, whose clocks never agree exactly. Cassandra and ScyllaDB settle clashes this way.</p>
+    </div>
+    <div class="lab" data-lab="lww">
+      <h3>Two writes, two clocks</h3>
+      <p class="try">Sorrel writes “elm”. A moment later Tansy writes “yew”. Slide Tansy’s clock backwards.</p>
+      <div class="rig"></div>
+      <p class="notice">Both writes were confirmed. One is gone, and no error was raised.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="replicas-table">
+    <div class="say">
+      <h3>The four styles on one page</h3>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Four replication styles and whether they can be linearizable"><table><thead><tr><th scope="col">Style</th><th scope="col">Linearizable?</th><th scope="col">What decides it</th></tr></thead><tbody>
+      <tr><th scope="row">Leaderless</th><td>Assume not</td><td>Quorums miss writes that are under way, and wall clocks put writes in the wrong order</td></tr>
+      <tr><th scope="row">Single leader</th><td>It can be</td><td>Reads go to the leader, or to a follower known to be up to date, and the leader is really still the leader</td></tr>
+      <tr><th scope="row">Multi-leader</th><td>No</td><td>Several nodes accept writes at the same time and copy them later, so writes clash</td></tr>
+      <tr><th scope="row">Consensus</th><td>Yes, if reads are checked</td><td>It has built-in protection against two leaders. A read must still confirm that the leader is current</td></tr>
+      </tbody></table></div>
+      <p>Notice that “single leader” earns only a “can”. Plenty of single-leader databases are not linearizable, some by design, because their followers serve reads, and some by bug.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="stale leaders, async failover and sharding" id="replicas-more">
+    <div class="say">
+      <h3>Ways a single leader still slips</h3>
+<p>Sending every read and write to one leader is linearizable only while you are sure who the leader is. A node that was paused, or cut off, can go on answering after its replacement has taken over. If followers copy the leader <em>asynchronously</em>, after the client has been told “OK”, a failover can also lose confirmed writes. That breaks durability as well as freshness.</p>
+      <p>Splitting the data into <dfn>shards</dfn>, slices that live on different machines and each have a leader of their own, does no harm here, because the promise is per object. Transactions that span shards are a separate problem.</p>
+    </div>
+  </div>
+  <div class="check" data-check="replicas"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>A single leader or a consensus system can be linearizable if reads check that the leader is still the leader. Multi-leader is not, and leaderless should be assumed not to be, even when w + r is more than n.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="price" data-view data-part="1" data-name="The price" data-full-min="10" data-quick-min="7">
+  <header class="sit-head"><div class="sit-words"><h2>What does the promise cost?</h2><p class="sit-lead">You pay once when the network breaks, and a little on every ordinary day. This is also where people quote CAP, often wrongly.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="price-cut">
+    <div class="say">
+    <h3>Cut off a grove</h3>
+    <p>Your service keeps a copy in each of three groves, and people talk to the nearest one. Then the line to one grove goes down. Every machine is alive, but messages do not get through. That is a <dfn>network partition</dfn>.</p>
+    <p>What the people in the cut-off grove notice depends on how you built the thing.</p>
+    </div>
+    <div class="lab" data-lab="cut">
+    <h3>Three groves, one line down</h3>
+    <p class="try">Cut off a grove, then post and read on both sides of the cut. Cut off West as well. Then change the design and repeat.</p>
+    <div class="rig"></div>
+    <p class="notice">Two of the designs go quiet at the cut. The third keeps talking, and you find out later what that cost.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="price-cap">
+    <div class="say">
+    <h3>CAP, stated carefully</h3>
+    <p>You have just tried every way out, and there are only two. <strong>A replica that is cut off from the others can refuse, or it can answer and risk being wrong.</strong> That is the <dfn>CAP theorem</dfn>. Under a partition, you choose consistency, which here means linearizability, or availability, which means that every living copy goes on answering.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="What the three designs do during a partition"><table><thead><tr><th scope="col">Design in the lab</th><th scope="col">In the cut-off grove</th><th scope="col">Everywhere else</th><th scope="col">Usual label</th></tr></thead><tbody>
+    <tr><th scope="row">One leader, a follower’s grove cut off</th><td>Writes and newest reads are refused</td><td>No change</td><td>CP</td></tr>
+    <tr><th scope="row">One leader, its own grove cut off</th><td>No change</td><td>Writes and newest reads are refused, until the line is mended or the lead is moved</td><td>CP</td></tr>
+    <tr><th scope="row">Two of three must agree</th><td>Refused</td><td>No change, with a new leader if one is needed</td><td>CP</td></tr>
+    <tr><th scope="row">Every grove takes writes</th><td>Answers, perhaps with old news</td><td>The same, and the clash turns up when the line is mended</td><td>AP</td></tr>
+    </tbody></table></div>
+    <p>Read the labels as a description of a bad hour. On a working network, all of these answer everybody, and the first three are linearizable while they do.</p>
+    <p>None of this depends on distance. Two racks and one bad cable are enough, and no clever protocol gets round it. A better network makes the choice rarer. Only a single copy never has to choose, since it has nobody to lose touch with, and then one dead machine takes everything down.</p>
+    </div>
+  </div>
+  <div class="beat" id="price-myths">
+    <div class="say">
+      <h3>Clear up the folklore</h3>
+<p>Five things people say about CAP. Some are true.</p>
+    </div>
+    <div class="lab" data-lab="myths">
+      <h3>True, or just repeated often?</h3>
+      <p class="try">Mark each claim true or false.</p>
+      <div class="rig"></div>
+      <p class="notice">CAP covers one consistency model and one kind of fault. Most design questions live outside it.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="what CAP leaves out, PACELC, and where CAP came from" id="price-history">
+    <div class="say">
+    <h3>What CAP leaves out</h3>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="What CAP covers and what it does not"><table><thead><tr><th scope="col">Your worry</th><th scope="col">Does CAP speak to it?</th><th scope="col">Look at</th></tr></thead><tbody>
+    <tr><th scope="row">Living copies that cannot reach each other</th><td>Yes, for linearizable data only</td><td>The lab above</td></tr>
+    <tr><th scope="row">A machine that dies</th><td>No</td><td>Majorities, from sitting 10 on</td></tr>
+    <tr><th scope="row">A network that is slow but working</th><td>No</td><td>“The cost you pay every day”, below</td></tr>
+    <tr><th scope="row">A milder promise, such as “never older than I have seen”</th><td>No</td><td>The end of sitting 2</td></tr>
+    </tbody></table></div>
+    <p>That is a thin slice. Google has reported that partitions caused under 8% of its incidents. The labels are blunt as well. In the theorem, “available” means that <em>every</em> living copy must answer, however long it has been alone, and many dependable products do not promise that. A store that refuses writes without its leader, but lets followers serve old reads, is neither CP nor AP. It may still be just what you need.</p>
+    <p><dfn>PACELC</dfn> is a longer label that adds the ordinary days. Read it as two questions. If there is a <strong>P</strong>artition, <strong>A</strong>vailability or <strong>C</strong>onsistency? <strong>E</strong>lse, <strong>L</strong>atency or <strong>C</strong>onsistency? A store that always reads the nearest copy answers “A, and L”. One that always asks a majority answers “C, and C”. The second question is the useful one. But PACELC borrows CAP’s awkward definitions along with its letters.</p>
+    <p>Why does everyone quote CAP, then? The trade-off was known in the 1970s. Eric Brewer gave it a name in 2000, to start a conversation, at a time when most distributed databases aimed for one consistent picture over shared disks. The name gave engineers permission to build looser systems, and the NoSQL wave followed. For design work, more precise results have since taken its place.</p>
+    </div>
+  </div>
+  <div class="beat" id="price-slow">
+    <div class="say">
+      <h3>The cost you pay every day</h3>
+<p>Most systems that give up linearizability do it for speed, not for faults. Compare a read that must hear from a majority with a read from the copy next door.</p>
+    </div>
+    <div class="lab" data-lab="latency">
+      <h3>What one fresh read costs</h3>
+      <p class="try">Move the copies further apart, then make the network less predictable.</p>
+      <div class="rig"></div>
+      <p class="notice">A typical read waits for distance. The unlucky one in a hundred waits for the unpredictability.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="two threads that both read 0, and a proof that the daily cost has a floor" id="price-ram">
+    <div class="say">
+    <h3>Two threads that both read 0</h3>
+    <p>Here is a puzzle from inside one laptop. Two variables start at 0, and two threads run at the same time on different processor cores.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Two threads and two variables"><table><thead><tr><th scope="col">Step</th><th scope="col">Thread 1</th><th scope="col">Thread 2</th></tr></thead><tbody>
+    <tr><th scope="row">First</th><td>sets <code>a</code> to 1</td><td>sets <code>b</code> to 1</td></tr>
+    <tr><th scope="row">Then</th><td>reads <code>b</code></td><td>reads <code>a</code></td></tr>
+    </tbody></table></div>
+    <p>With one copy of memory, one of the two reads has to come last, so at least one thread must see a 1. On ordinary processors, <strong>both can read 0</strong>. Each core first parks its own writes in a small private buffer, and keeps its own caches. So for a moment there are several copies of <code>a</code>, and memory is not linearizable. If a program cares, it uses a <dfn>memory barrier</dfn>, an instruction that makes a core settle its writes before it goes on. Locks and atomic variables do this for you.</p>
+    <p>Now ask why the chip was built that way. No one expects a core to go on working when it is cut off from the rest of its computer, so this has nothing to do with partitions or with CAP. Waiting for main memory is slow, and that is the whole reason. Most databases that give up linearizability do it for the same reason.</p>
+    <p>Could a smarter algorithm give you both? Attiya and Welch proved that it cannot. The time a linearizable read or write takes is at least in proportion to how <em>uncertain</em> the message delay is. If messages take anything between 1 and 200 ms, some requests are going to feel it, whatever you build. Weaker promises can be much faster.</p>
+    <aside class="trail"><h4>Beyond the chapter</h4><p>The puzzle is a standard test of processor memory models, known as store buffering. You can see the double zero on everyday Intel and AMD machines.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="price"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>During a partition, a cut-off replica must either refuse or risk being wrong. The rest of the time, a linearizable read still costs a trip to other machines, and no algorithm removes that.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="ids" data-view data-part="2" data-name="Handing out numbers" data-full-min="6" data-quick-min="0">
+  <header class="sit-head"><div class="sit-words"><h2>Who hands out the numbers?</h2><p class="sit-lead">Auto-increment does two jobs: it makes IDs unique, and it puts them in order. Spread it out, and one of those jobs is usually lost.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="ids-lab">
+    <div class="say">
+      <h3>Twelve letters, five mints</h3>
+<p>On one database, <code>AUTO_INCREMENT</code> is quietly excellent. Each ID is small, and a larger ID means a later row. That is a linearizable counter at work: add one and hand back the old value in a single step (<dfn>fetch-and-add</dfn>).</p>
+      <p>But one counter is one machine. If it dies, nobody can create anything. If it is on another continent, every new row waits for the round trip. If you are busy, it becomes the queue everyone stands in. So people spread the job out.</p>
+    </div>
+    <div class="lab" data-lab="mints">
+      <h3>Which mint keeps the order?</h3>
+      <p class="try">Send the same twelve letters through each mint. For the wall clock mint, push one owl’s clock ahead.</p>
+      <div class="rig"></div>
+      <p class="notice">Every crossing strand is a pair of letters whose IDs say the opposite of what happened. Uniqueness survived every time.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="ids-options">
+    <div class="say">
+    <h3>Choose by what you need</h3>
+    <dl class="menu"><dt>An order I can trust</dt><dd><strong>One counter.</strong> Small, unique and in order. Save the count to disk, or a restart will hand out old numbers again. It is a single point of failure, and everyone has to ask it.</dd><dt>Made anywhere, by anyone</dt><dd><strong>A random ID,</strong> such as UUID version 4. It has 128 bits, and a clash is so unlikely that you can ignore it. Even a phone with no signal can make one. The order means nothing.</dd><dt>Newest roughly last</dt><dd><strong>Time first, then something unique.</strong> A version 7 UUID starts with the time in milliseconds and fills up with random bits. Snowflake IDs end in a machine number and a counter instead, and a MongoDB ObjectID mixes both. Two rows made in the same instant on two servers may sort either way round, and a server whose clock is slow files its rows in the past.</dd><dt>Small numbers, but no queue</dt><dd><strong>Split the number line.</strong> A <dfn>shard</dfn> is one slice of a database that has been spread over several machines. Either each shard gets its own pattern, such as odd and even numbers, or each one collects a block, say 50 numbers, and works through it alone. Both are quick, and both lose the order. A busy shard races ahead, so row 340 may be older than row 121.</dd></dl>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="ID schemes compared"><table><thead><tr><th scope="col">Scheme</th><th scope="col">Sorts by creation?</th><th scope="col">Asks another node?</th><th scope="col">If one node dies</th></tr></thead><tbody>
+    <tr><th scope="row">One counter</th><td>Yes, exactly</td><td>Every time</td><td>Nobody gets an ID</td></tr>
+    <tr><th scope="row">Random</th><td>No</td><td>Never</td><td>The others go on</td></tr>
+    <tr><th scope="row">Time first</th><td>Roughly</td><td>Never</td><td>The others go on</td></tr>
+    <tr><th scope="row">A pattern per shard</th><td>No</td><td>Never</td><td>The others go on</td></tr>
+    <tr><th scope="row">Blocks</th><td>No</td><td>Once a block</td><td>The others go on</td></tr>
+    </tbody></table></div>
+    </div>
+  </div>
+  <div class="beat plain" id="ids-bits">
+    <div class="say">
+      <h3>How to fit a clock into an ID</h3>
+      <p>The last kind works because of where the bits go. Numbers are compared from the left, so whatever sits on the left decides the order. Put the time there, and later IDs come out larger.</p>
+      <div class="bits"><p><strong>Snowflake style</strong>, 64 bits</p><div class="bitrow"><span class="b1" style="flex:41">41 bits: milliseconds</span><span class="b2" style="flex:14">10: machine</span><span class="b3" style="flex:14">12: counter</span></div>
+      <p><strong>UUID version 7</strong>, 128 bits</p><div class="bitrow"><span class="b1" style="flex:48">48 bits: milliseconds</span><span class="b3" style="flex:74">74 bits: random, or a counter</span><span class="b0" style="flex:12">6 fixed</span></div></div>
+      <p>The right-hand part exists only to keep two IDs from the same millisecond apart. It is unique, and says nothing reliable about order. So two rows made in the same millisecond on two machines may sort either way, even if both clocks are perfect.</p>
+      <aside class="trail"><h4>Beyond the chapter</h4><p>The chapter describes this family in general terms. The exact widths above come from Twitter’s original Snowflake design, which also leaves one spare bit at the front, and from RFC 9562. In a UUID the six fixed bits, which mark the version, sit inside the second half rather than at the end.</p></aside>
+    </div>
+  </div>
+  <div class="beat plain" id="ids-clock">
+    <div class="say">
+      <h3>“About as well as your clocks agree”</h3>
+      <p>If a fast clock stamps an early event and a slow clock stamps a later one, the IDs come out reversed. A single machine can do it to itself when its clock is corrected backwards. Atomic clocks and GPS receivers shrink the error, and never quite remove it.</p>
+      <p>Compare that with the single counter. If one request for an ID was finished before another began, the second is certain to get the larger number. If the two overlapped, either may be larger, and nobody can complain, because neither came first. That is linearizability again, applied to a counter.</p>
+      <p>So we have a safe, slow scheme and several fast, muddled ones. The next sitting finds something in between: the right order for everything that could be connected, with no special hardware.</p>
+      <aside class="trail"><h4>Beyond the chapter</h4><p>For a new table, a 64-bit counter is fine on one primary database. A 32-bit one tops out at about four billion rows, or two billion if the type is signed, and teams really do run out. If many services create IDs, UUID version 7 is a good default: it is standardised in RFC 9562 and PostgreSQL 18 has a built-in <code>uuidv7()</code>. Rows created around the same time sit together in the index, which random IDs do not give you. Treat its order as a hint, never as proof.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="ids"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Unique is easy to spread across machines. Ordered is not: every fast scheme here can give a later event a smaller ID.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="clocks" data-view data-part="2" data-name="Clocks without time" data-full-min="7" data-quick-min="6">
+  <header class="sit-head"><div class="sit-words"><h2>Can you order events without trusting a clock?</h2><p class="sit-lead">You rarely need to know what time it was. You need to know what could have caused what.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="clocks-lab">
+    <div class="say">
+      <h3>Weave some letters</h3>
+<p>Three owls act and write to each other. One event <dfn>happened before</dfn> another if you can walk from it to the other along a perch and along letters, always forwards. If there is no path either way, the events are <dfn>concurrent</dfn>: neither could have known of the other.</p>
+      <p>A <dfn>logical clock</dfn> counts events rather than seconds. (The kind on your wall, which tells the time, is a <strong>physical clock</strong>.) We ask three things of its stamps: they are small and unique, any two can be compared, and a cause always gets a smaller stamp than its effect.</p>
+    </div>
+    <div class="lab" data-lab="loom">
+      <h3>The loom of letters</h3>
+      <p class="try">Tap a line to add an event. Drag from one line to another to send a letter. Tap two events to compare them.</p>
+      <div class="rig"></div>
+      <p class="notice">Follow the Lamport numbers along any path and they always rise. The reverse is not true: a bigger number does not prove a path exists.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="clocks-lamport">
+    <div class="say">
+      <h3>Lamport’s rule</h3>
+      <p>Leslie Lamport published it in 1978, and it fits in two lines.</p>
+      <ol><li>Before you stamp an event, add one to your own counter and use that.</li><li>When a stamp from someone else arrives, raise your counter to theirs if theirs is higher.</li></ol>
+      <p>The stamp is a pair: the counter, then the owl’s name. Compare counters first; if they tie, compare names. So any two stamps have a definite order, and it never puts an effect before its cause. (On the loom, receiving a letter is an event of its own, so it catches up and then adds one.)</p>
+    </div>
+  </div>
+  <div class="beat plain" id="clocks-worked">
+    <div class="say">
+      <h3>A short evening, stamp by stamp</h3>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Lamport stamps worked out event by event"><table><thead><tr><th scope="col">What happens</th><th scope="col">Working</th><th scope="col">Stamp</th></tr></thead><tbody>
+      <tr><th scope="row">Bracken hangs up a sign, and writes to Tansy about it</th><td>0 + 1</td><td>1 B</td></tr>
+      <tr><th scope="row">Sorrel mends her nest</th><td>0 + 1</td><td>1 S</td></tr>
+      <tr><th scope="row">Sorrel mends it again</th><td>1 + 1</td><td>2 S</td></tr>
+      <tr><th scope="row">Tansy reads Bracken’s letter</th><td>she had 0, the letter says 1, so 1 + 1</td><td>2 T</td></tr>
+      <tr><th scope="row">Tansy changes the sign</th><td>2 + 1</td><td>3 T</td></tr>
+      </tbody></table></div>
+      <p>Sorted, that reads 1B, 1S, 2S, 2T, 3T. Tansy’s change to the sign comes after Bracken’s sign, as it must, because she had read about it.</p>
+      <p>Now look at 2S and 2T. The counters are equal, so the letter decides, and S comes before T in the alphabet. That tells you nothing about the evening. In fact two different owls with <em>equal</em> counters can never have influenced each other, because hearing from somebody always pushes you past their number. With <em>unequal</em> counters you cannot tell: 1S is smaller than 3T, and those two have nothing to do with each other either.</p>
+      <p>One more limit. A Lamport clock orders events. It cannot tell you that the value in your hand is the latest one. Freshness still needs a conversation with other nodes.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="clocks-hybrid">
+    <div class="say">
+    <h3>The hybrid clock: nearly the time</h3>
+    <p>Ask a Lamport stamp what happened last Tuesday, and it cannot help you. 482 is a count, not a date. You cannot even guess. A busy owl reaches 482 before supper, a quiet one needs a month, and unless letters pass between them neither number ever catches up with the other.</p>
+    <p>A <dfn>hybrid logical clock</dfn> starts from the ordinary time and keeps Lamport’s habit of catching up. Watch it cope with Sorrel, whose wall clock is five seconds fast:</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Hybrid stamps worked out event by event"><table><thead><tr><th scope="col">What happens</th><th scope="col">Own wall clock</th><th scope="col">Stamp</th></tr></thead><tbody>
+    <tr><th scope="row">Sorrel saves a note, and writes to Bracken</th><td>12:00:05</td><td>12:00:05, 0</td></tr>
+    <tr><th scope="row">Bracken reads her letter. Its stamp is ahead of his clock, so he jumps to it</th><td>12:00:01</td><td>12:00:05, 1</td></tr>
+    <tr><th scope="row">Bracken saves a note of his own</th><td>12:00:02</td><td>12:00:05, 2</td></tr>
+    <tr><th scope="row">Bracken saves another. His clock has caught up</th><td>12:00:06</td><td>12:00:06, 0</td></tr>
+    </tbody></table></div>
+    <p>The little number at the end goes up whenever the clock part cannot. So <strong>a stamp is always larger than the last one</strong>, even if the wall clock stands still or is set back, and an effect never gets a smaller stamp than its cause.</p>
+    <p>So you can still print it, sort by it and ask for “everything before noon”, as with a plain timestamp, and ordinary servers with ordinary NTP will do. CockroachDB stamps its data like this. The price is in the second row: one fast clock pulls its friends a little ahead of real time.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="clocks-vector">
+    <div class="say">
+      <h3>When you must know that two things clashed</h3>
+      <p>Give Lamport two concurrent events and it still ranks them, using an order it made up. That is fine for sorting. It is no good if two people edited the same note and you need to know whether to merge, because “one of them is ranked later” does not mean that its author had seen the other.</p>
+      <p>A <dfn>vector clock</dfn> keeps one counter per owl and stores the whole list with every write. Compare two lists place by place. If no number in A’s list is larger than B’s, and at least one is smaller, A came first. If each list is ahead somewhere, they were concurrent. The price is size: one number for every node that takes part.</p>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Lamport, hybrid and vector clocks compared"><table><thead><tr><th scope="col"></th><th scope="col">Lamport</th><th scope="col">Hybrid</th><th scope="col">Vector</th></tr></thead><tbody>
+      <tr><th scope="row">Stamp size</th><td>One number and a name</td><td>One timestamp, a small counter and a name</td><td>One number per node</td></tr>
+      <tr><th scope="row">Never ranks an effect before its cause</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">Ranks any two events</th><td>Yes</td><td>Yes</td><td>No, some are “concurrent”</td></tr>
+      <tr><th scope="row">Spots a clash</th><td>No</td><td>No</td><td>Yes</td></tr>
+      <tr><th scope="row">Close to real time</th><td>No</td><td>Yes</td><td>No</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="how databases use these stamps for snapshots" id="clocks-use">
+    <div class="say">
+      <h3>Where the stamps end up</h3>
+<p>Many databases let a long read work from a fixed picture of the data (a <dfn>snapshot</dfn>) by giving each transaction a number: you see writes with lower numbers and ignore higher ones. Lamport or hybrid stamps suit that job, because a snapshot cut at any stamp never contains an effect without its cause. The next sitting shows where even that falls short.</p>
+    </div>
+  </div>
+  <div class="check" data-check="clocks"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Lamport and hybrid clocks give every event a rank that respects cause and effect. Only a vector clock can tell you that two events were concurrent, and it is bigger.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="realtime" data-view data-part="2" data-name="Order that matches life" data-full-min="9" data-quick-min="0">
+  <header class="sit-head"><div class="sit-words"><h2>What if the order has to match real life?</h2><p class="sit-lead">Cause and effect is not always enough. Sometimes the link between two actions is in your user’s head.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="realtime-audit">
+    <div class="say">
+    <h3>A loan without a deposit</h3>
+    <p>The owls’ bank lends acorns only to members who have paid a deposit. Sorrel pays hers at the savings desk and gets a paper receipt. She flies across the hall and shows it at the loan desk, and the loan is granted. All in the right order.</p>
+    <p>Savings and loans are kept on two different shards. The only message between them was a piece of paper in Sorrel’s claw, so neither shard’s counter has heard of the other.</p>
+    <p>Later Tansy audits the books. She works from a <dfn>snapshot</dfn>: she picks one stamp, and sees every write up to it and nothing after.</p>
+    </div>
+    <div class="lab" data-lab="audit">
+    <h3>Set off a false alarm</h3>
+    <p class="try">Slide Tansy’s snapshot until she finds a loan with no deposit. Then change how the desks stamp.</p>
+    <div class="rig"></div>
+    <p class="notice">With plain Lamport clocks, no rule was broken. The two shards never spoke, so as far as they knew the two writes were unrelated.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="realtime-fix">
+    <div class="say">
+    <h3>Show the link, or stop needing it</h3>
+    <p>There are two kinds of cure, and the lab has one of each.</p>
+    <p><strong>Make the link visible.</strong> Print the stamp on the receipt, and let the loan desk catch up with it before it stamps the loan. Or have the loan desk ask the savings shard first, which is a message in itself. Either works, along the routes that somebody thought of. The first desk that forgets, or the first customer who arrives by another door, brings the bug back.</p>
+    <p><strong>Make the stamps follow real life.</strong> Then nobody needs to know about the link. If one request was finished before another began, the later one gets the larger number, whether or not the two ever talked. Such stamps are <strong>linearizable</strong>, like the single counter in sitting 7.</p>
+    <p>The second kind costs more to run and much less to think about. Here are two ways to build it.</p>
+    </div>
+  </div>
+  <div class="beat" id="realtime-oracle">
+    <div class="say">
+      <h3>One owl with a very simple job</h3>
+      <p>Put one node in charge of the counter. It adds one, saves the value so that a crash cannot repeat it, and copies it to a follower. It sounds like a bottleneck, and one trick keeps it quick. The keeper notes on disk “everything up to 3,000 is taken” and then hands those out from memory. If it crashes, it starts again at 3,001 and the unused ones are lost, which harms nobody. In TiDB this part is called the <dfn>timestamp oracle</dfn>.</p>
+    </div>
+    <div class="lab" data-lab="oracle">
+      <h3>The number keeper</h3>
+      <p class="try">Take some numbers, crash the keeper in the middle of a batch, wake it and take more.</p>
+      <div class="rig"></div>
+      <p class="notice">A crash wastes the rest of the batch. It never repeats a number or goes backwards.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="realtime-limits">
+    <div class="say">
+    <h3>How far one keeper can stretch</h3>
+    <p><strong>Speed is rarely the problem.</strong> Say that saving a batch takes 5 ms and that a batch holds 10,000 numbers. One batch after another, that is two million numbers a second before the disk becomes the limit. Everything else is adding one in memory.</p>
+    <p><strong>Distance is.</strong> The keeper lives in one place. If the round trip from a far region takes 150 ms, every number costs 150 ms there. A second keeper does not help. Two counters that work alone are two of the mints from sitting 7, and their numbers no longer follow real time.</p>
+    <p><strong>The handover needs care.</strong> A follower takes over by reserving the next batch, and what was left of the old one is never used. Gaps are harmless. But the old keeper must really have stopped. If it was only paused, and wakes up and goes on with its old batch, those numbers are unique but smaller than some already given out, and the order is broken. How a group makes sure that only one keeper counts is the subject of sitting 12.</p>
+    </div>
+  </div>
+  <div class="beat" id="realtime-wait">
+    <div class="say">
+      <h3>Or wait until you are sure</h3>
+<p>Google Spanner takes another route. Its clock does not return a time; it returns a range that is guaranteed to contain the true time. Spanner takes a stamp, then waits for that much uncertainty to pass before it says “done”. By then, any later request anywhere must get a larger stamp, with no messages between regions.</p>
+    </div>
+    <div class="lab" data-lab="wait">
+      <h3>Six hundred pairs of requests</h3>
+      <p class="try">Turn the wait off and on. Then let the clocks be worse than they claim.</p>
+      <div class="rig"></div>
+      <p class="notice">The method is exactly as good as the claimed range. That is why Spanner relies on GPS receivers and atomic clocks to keep it small.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="realtime-worked">
+    <div class="say">
+      <h3>Why waiting works</h3>
+      <p>Follow one transaction with real numbers. Say the clocks are known to be within a range 7 ms wide.</p>
+      <ol><li>The transaction is ready to commit. Its server asks the clock and hears: “the time is somewhere from 500 to 507”.</li><li>It takes the <strong>latest</strong> value, 507, as its stamp.</li><li>It does not say “done” yet. It keeps asking until even the <strong>earliest</strong> value in the range is past 507. That takes about 7 ms.</li><li>Now it is certain that 507 is in the past, on every honest clock in the world. It says “done”.</li><li>Any request that starts after that begins at a true time later than 507, and takes the latest edge of its own range, which is later still. Its stamp has to be larger.</li></ol>
+      <p>So the order in real life and the order of the stamps match, and the two servers never spoke. The price is that every such transaction holds its answer back for as long as the clocks are uncertain. If the hardware makes the range 1 ms wide, the wait shrinks to 1 ms. That is why the clocks are worth the money.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="realtime-lock">
+    <div class="say">
+      <h3>So can a clock run a lock?</h3>
+<p>Tempting: everyone who wants the lock takes a stamp, and the lowest wins. If the stamps are linearizable, nobody arriving later can undercut the winner.</p>
+      <p>But how do you know <em>your</em> stamp is the lowest? You have to hear from everyone who might hold a lower one. If a single owl is asleep, you wait, perhaps for ever. A system that stops when one node stops is not fault tolerant. To hand out a lock and survive failures, the owls need to vote. That is consensus, and it takes up the rest of the oak.</p>
+    </div>
+  </div>
+  <div class="check" data-check="realtime"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Logical clocks only order events that could know about each other. To match real time, use one well-guarded counter or wait out a trusted clock error. Neither can grant a lock when nodes may fail.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="promise" data-view data-part="3" data-name="What a vote promises" data-full-min="5" data-quick-min="5">
+  <header class="sit-head"><div class="sit-words"><h2>What must a group decision guarantee?</h2><p class="sit-lead">Replacing a dead leader, crash-proof counters and safe locks all turn out to hide one problem: get several nodes to settle on one value, and never waver.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="promise-lab">
+    <div class="say">
+      <h3>Judge the rulebooks</h3>
+<p>Five owls each suggest a tree for the moot. They must end with one answer. That is <dfn>consensus</dfn>, and it is easy on one machine, where a compare-and-set can be a single processor instruction. It is hard once an owl may fall asleep in the middle.</p>
+      <p>Here are seven rulebooks. Six break a promise. Find which one, and when.</p>
+    </div>
+    <div class="lab" data-lab="rules">
+      <h3>Seven rulebooks, four promises</h3>
+      <p class="try">Pick a rulebook, put some owls to sleep, and hold the vote. Try to find one rulebook that breaks each promise.</p>
+      <div class="rig"></div>
+      <p class="notice">With enough owls asleep, even the good rulebook stops. It goes quiet instead of giving two answers.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="promise-four">
+    <div class="say">
+    <h3>The four promises</h3>
+    <dl class="menu"><dt>Agreement</dt><dd>No two nodes settle on different values.</dd><dt>Integrity</dt><dd>Once a node has settled, it does not change its mind.</dd><dt>Validity</dt><dd>The chosen value was put forward by somebody. Blending the proposals, or making one up, does not count.</dd><dt>Termination</dt><dd>Every node that stays up gets an answer in the end.</dd></dl>
+    <p>The first three are <dfn>safety</dfn> promises: something bad never happens. “Bracken decides” keeps all of them, and it is a perfectly good rulebook until Bracken falls asleep.</p>
+    <p>Termination is a <dfn>liveness</dfn> promise: something good happens in the end. It is the one that makes the problem hard. A silent node may be slow, or restarting, or gone for good, and from outside they all look the same. So a rulebook that says “wait until it is back” does not count. The others must be able to finish without it, for ever if need be.</p>
+    <p>One round settles one question, for good. If you have more questions, <strong>number the rounds</strong>: round 1 settles who runs Monday’s billing, round 2 who runs Tuesday’s. A long row of numbered rounds will turn out to be very useful in the next sitting.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="promise-majority">
+    <div class="say">
+      <h3>Why always a majority?</h3>
+      <p>Take five owls and pick any three. Now pick any three again. You used six places and there are only five owls, so at least one owl was picked twice. Any two majorities of the same group share a member, and that member remembers what happened last time. So a decision taken by one majority cannot be missed by the next.</p>
+      <p>It has been proved that no consensus algorithm can promise termination unless a majority of nodes is working.</p>
+      <p>The good part is what happens below that line. Most algorithms keep the three safety promises even if nearly every node is gone. A huge outage can stop the system. It cannot make it contradict itself, and when enough nodes return, it carries on from where it was.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="promise-names">
+    <div class="say">
+      <h3>Names to know</h3>
+<p>The famous algorithms are <strong>Viewstamped Replication</strong>, <strong>Paxos</strong>, <strong>Raft</strong> and <strong>Zab</strong> (inside ZooKeeper). They differ, but they share a skeleton that you will operate in a few minutes. All of them assume that nodes may be slow, crash, restart or vanish, and that messages may be lost, but that nobody cheats.</p>
+      <p>If nodes may lie, say by telling one friend “yes” and another “no”, you need <dfn>Byzantine fault tolerant</dfn> algorithms. They usually require fewer than a third of the nodes to be bad, and some blockchains use them. They are a different subject.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="the “consensus is impossible” proof" id="promise-flp">
+    <div class="say">
+      <h3>“Isn’t consensus proved impossible?”</h3>
+<p>That is the <dfn>FLP result</dfn>, after Fischer, Lynch and Paterson. In a world where a node might crash, and where the algorithm has no clock, no timeout and no randomness, no algorithm can guarantee to finish <em>every</em> time.</p>
+      <p>Read the conditions. It does not say you never reach agreement, only that you cannot promise it always ends. Allow timeouts to make a guess that a node is dead, even one that is sometimes wrong, or allow random numbers, and the problem can be solved. Real systems do exactly this.</p>
+    </div>
+  </div>
+  <div class="check" data-check="promise"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Consensus means one proposed value, the same for everybody, never revised, and an answer in the end as long as a majority is up. Lose the majority and it stops rather than lies.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="faces" data-view data-part="3" data-name="One problem, five faces" data-full-min="7" data-quick-min="0">
+  <header class="sit-head"><div class="sit-words"><h2>Why are locks, logs and commits all one problem?</h2><p class="sit-lead">Solve any one of these with crash safety, and you can build the others out of it. That is not a loose comparison; you can carry out the conversion.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="faces-lab">
+    <div class="say">
+      <h3>The workshop</h3>
+<p>Each recipe starts with one crash-proof tool and builds another from it. You choose who acts and when, because the order is what makes this hard. You can also put an owl to sleep halfway.</p>
+      <ul><li><strong>One value:</strong> the group settles on a single proposal.</li><li><strong>Compare-and-set:</strong> change a value only if it is still what you expect.</li><li><strong>Shared log:</strong> many can append, and everyone reads the same entries in the same order.</li><li><strong>Fetch-and-add:</strong> take a number.</li><li><strong>Atomic commit:</strong> every database in a transaction commits, or none does.</li></ul>
+    </div>
+    <div class="lab" data-lab="workshop">
+      <h3>Turn one tool into another</h3>
+      <p class="try">Pick a recipe and tap the owls in any order. Then start again with a different order or a sleeping owl.</p>
+      <div class="rig"></div>
+      <p class="notice">One recipe falls short. Find out which owl is left waiting, and why nobody can help it.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="faces-why">
+    <div class="say">
+      <h3>The recipes in words</h3>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="How to turn each tool into one agreed value and back"><table><thead><tr><th scope="col">Tool</th><th scope="col">Use it to agree on one value</th><th scope="col">Build it from one-value votes</th></tr></thead><tbody>
+      <tr><th scope="row">Compare-and-set</th><td>Start empty. Everyone tries “if empty, put mine”. What is in the box is the decision</td><td>For each expected value hold a vote on the new one. Only the winner’s swap succeeds</td></tr>
+      <tr><th scope="row">Shared log</th><td>Everyone appends a proposal. The first entry is the decision</td><td>One vote per numbered slot. Lose slot 4, try slot 5</td></tr>
+      <tr><th scope="row">Atomic commit</th><td>Try to claim an empty register on a quorum, all in one transaction</td><td>Everyone shares yes or no, then one vote on “commit” or “abort”</td></tr>
+      <tr><th scope="row">Fetch-and-add</th><td>Works for two nodes only</td><td>Compare-and-set in a loop</td></tr>
+      </tbody></table></div>
+      <p><strong>Log slots, more slowly.</strong> Your entry wants a place in the log. Propose it for the next free slot. If the group chose somebody else’s entry there, propose yours for the slot after, and so on until it wins one. Show readers a slot only once every slot before it is filled, or two readers could see the entries in different orders.</p>
+      <p><strong>A counter from compare-and-set.</strong> Read the number, say 41. Try “if it is still 41, make it 42”. If someone got there first you are refused, so read again and try again. In the end you succeed, and nobody else can have been given the same number.</p>
+      <p><strong>But not the other way round.</strong> With a counter, whoever draws 0 wins, but the losers do not learn <em>who</em> drew it. If the winner falls asleep before saying so, they are stuck. They cannot choose another, since the sleeper may wake and rightly claim the win. With only two owls it works: swap proposals first, and if you did not win, the other did. So fetch-and-add has <dfn>consensus number</dfn> 2: it can settle things between two nodes and no more. For compare-and-set and logs the number is infinite. That is why “it is only a counter” and “it is only a lock” are not the same size of problem.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="faces-log">
+    <div class="say">
+    <h3>Five ways a shared log could let you down</h3>
+    <p>“Everyone reads the same entries in the same order” hides several promises. The easiest way to see them is to imagine a broken log, and to name what each complaint is about.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Five complaints about a broken log and the promise each one breaks"><table><thead><tr><th scope="col">The complaint</th><th scope="col">The promise it breaks</th></tr></thead><tbody>
+    <tr><th scope="row">“We both read ‘close the gate’. Before it I had read two entries, and you had read three.”</th><td><strong>Same order.</strong> Readers who share an entry share everything before it</td></tr>
+    <tr><th scope="row">“I had read up to entry 6. After a restart there was something new between 3 and 4.”</th><td><strong>Append only.</strong> What you have read is fixed, and new entries go after it</td></tr>
+    <tr><th scope="row">“You read entry 7 last week. It has still not reached me.”</th><td><strong>Nothing lost.</strong> If one node has read it, every node that stays up will</td></tr>
+    <tr><th scope="row">“I asked for an entry, stayed awake all night, and it never turned up.”</th><td><strong>It gets in.</strong> Ask and stay up, and you will read it back in the end</td></tr>
+    <tr><th scope="row">“Who wrote this? Nobody asked for it.”</th><td><strong>Nothing invented.</strong> Every entry was requested by someone</td></tr>
+    </tbody></table></div>
+    <p>Four of the five should remind you of the last sitting. “It gets in” is the liveness promise, and the one that a single leader without failover cannot keep: when the leader dies, new entries stop arriving. Papers call the protocol behind all this <dfn>total order broadcast</dfn>, or atomic broadcast. To broadcast a message is to append it, and when the protocol delivers it, you can read it.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="faces-commit">
+    <div class="say">
+      <h3>Commit is a stricter vote</h3>
+      <p>Consensus may settle on <em>any</em> proposal. <dfn>Atomic commitment</dfn> may not: if one database votes to abort, all must abort.</p>
+      <div class="tablewrap" tabindex="0" role="region" aria-label="Consensus compared with atomic commitment"><table><thead><tr><th scope="col"></th><th scope="col">Consensus</th><th scope="col">Atomic commitment</th></tr></thead><tbody>
+      <tr><th scope="row">Who can win</th><td>Any value somebody proposed</td><td>“Commit” only if every participant voted yes</td></tr>
+      <tr><th scope="row">One “no”</th><td>Can be outvoted</td><td>Is final</td></tr>
+      <tr><th scope="row">Same result everywhere, never changed</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">Everyone who stays up finds out</th><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">Extra rule</th><td>None</td><td>If all vote yes and nobody times out, it must commit, so “always abort” is no solution</td></tr>
+      </tbody></table></div>
+      <p><strong>From consensus:</strong> everyone sends a vote to everyone. If you hold a yes from all, propose “commit”. If you saw a no, or waited too long, propose “abort”. Then hold one consensus vote and do what it says. When votes went missing the proposals may differ, and either result is fine, since it is shared.</p>
+      <p><strong>And back:</strong> give several nodes an empty register each. To propose a value, start one transaction that tries to fill the register on more than half of them, by compare-and-set. A node votes yes if its register was still empty. If the transaction commits, your value has been chosen. An abort proves less: somebody may have been ahead of you, two attempts may have collided, or a reply may have been lost. So look at the registers, and try again if nothing has been chosen yet.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="the same trick in object storage" id="faces-store">
+    <div class="say">
+      <h3>You may already own one of these tools</h3>
+<p>Many object stores accept a <dfn>conditional write</dfn>: create this file only if no such file exists, or replace it only if nobody changed it since I read it. That is a crash-proof compare-and-set, sold by the gigabyte. By the argument above, you can build a lock or a log on top of it.</p>
+      <aside class="trail"><h4>Beyond the chapter</h4><p>Amazon S3 added both forms in 2024: create-if-absent in August and replace-if-unchanged in November. Several newer databases use this to avoid running a consensus cluster of their own.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="faces"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>One agreed value, compare-and-set, a shared log and atomic commit are the same problem in different clothes. A plain counter comes close, but only settles things between two.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="elect" data-view data-part="3" data-name="Choose a leader" data-full-min="6" data-quick-min="5">
+  <header class="sit-head"><div class="sit-words"><h2>How do the owls choose a leader without a leader?</h2><p class="sit-lead">You need agreement to pick a leader, and a leader to reach agreement. The way out is a number.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="elect-lab">
+    <div class="say">
+      <h3>Run the forest</h3>
+<p>Five owls, all awake, each with a private countdown. The leader sends regular hoots (<dfn>heartbeats</dfn>). If an owl’s countdown ends without a hoot, it assumes the leader is gone and stands for election.</p>
+      <p>How would a sleepy owl know that the leader it hears is last night’s? By a number. Each new election takes the next one up, and every hoot carries it, so the lower number always gives way. Raft, which you are about to run, calls the number a <dfn>term</dfn>. In general it is an <dfn>epoch</dfn>. Each owl has one vote per term.</p>
+    </div>
+    <div class="lab" data-lab="elect">
+      <h3>The election</h3>
+      <p class="try">Press play and follow the tasks. Draw a line across the forest to cut every link it touches, or use the buttons under it.</p>
+      <div class="rig"></div>
+      <p class="notice">A leader that has been cut off still thinks it leads. That is allowed. Its term is old, so nobody will follow it.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="elect-steps">
+    <div class="say">
+      <h3>What you just watched</h3>
+      <ol class="steps"><li><strong>Silence.</strong> An owl’s countdown reaches zero with no hoot from the leader. The countdowns are random, so usually one owl gets there well before the rest.</li><li><strong>A new number.</strong> It adds one to the term, votes for itself, and asks the others.</li><li><strong>One vote each.</strong> An owl that has not voted in this term says yes, provided the candidate’s log is not behind its own. The next sitting explains that part.</li><li><strong>A majority.</strong> With three votes of five, counting its own, the candidate leads. It hoots at once, so the others reset their countdowns.</li><li><strong>Or a split.</strong> If two owls stand at the same time, perhaps neither reaches three. Nobody leads that term. Their countdowns run again, with new random lengths, and the next term usually settles it.</li></ol>
+    </div>
+  </div>
+  <div class="beat plain" id="elect-trick">
+    <div class="say">
+      <h3>The trick: one leader per term</h3>
+      <p>The owls never promise that there is only one leader. That would be impossible to know from inside a silent network. They promise something weaker: at most one leader <em>in each term</em>. An owl has one vote per term and a win takes a majority, so two winners would need one owl to vote twice.</p>
+      <p>If two leaders meet, the higher term wins. The lower one steps down the moment it hears. Until then it is a boss without staff: it can shout, but it cannot gather a majority, so nothing it proposes is ever confirmed.</p>
+      <p>This also dissolves the riddle at the top of the page. You do not need a leader to choose a leader. You need a number that only goes up, and a rule about votes.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="elect-two">
+    <div class="say">
+      <h3>Two votes, not one</h3>
+      <p>Winning once is not enough, because you may have been replaced while you were paused. So a leader also asks for votes on <em>each entry</em> it wants to add to the log. An owl says yes only if it knows of no higher term.</p>
+      <p>The group that elects and the group that approves an entry must overlap. Then at least one owl approving the entry also took part in the latest election, and would have spoken up about a newer leader. No objection means it is safe to go on.</p>
+      <p>These groups are called quorums. They are usually majorities, because any two majorities overlap. Other shapes are allowed as long as every election quorum meets every approval quorum.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="elect-2pc">
+    <div class="say">
+      <h3>Is this <span class="nb">two-phase</span> commit?</h3>
+<p>It looks similar, but it is not. In two-phase commit one fixed coordinator asks, and it needs a yes from <em>everybody</em>. Here any owl may call a vote, and a <em>majority</em> is enough. That is why consensus carries on when someone dies, and two-phase commit gets stuck.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="why a human pressing the failover button does not count" id="elect-human">
+    <div class="say">
+      <h3>Why not just page someone?</h3>
+<p>For years, databases with one leader left failover to a person. It works, but slowly: an outage lasts as long as it takes somebody to wake up, look and act. It also fails the termination promise, as there is no answer until a human provides one. Consensus is that same single-leader design with a trustworthy automatic handover. A few algorithms do without a leader, but the common ones have one.</p>
+    </div>
+  </div>
+  <div class="check" data-check="elect"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Number every election. One vote per node per term and a majority to win give at most one leader per term. When leaders meet, the higher term wins.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="log" data-view data-part="3" data-name="Lose nothing" data-full-min="7" data-quick-min="7">
+  <header class="sit-head"><div class="sit-words"><h2>How does nothing confirmed ever get lost?</h2><p class="sit-lead">Electing a leader is the easy half. Now keep the log intact while leaders come and go.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="log-lab">
+    <div class="say">
+      <h3>Write something, then break things</h3>
+<p>Each owl has a log: a row of entries, oldest on the left. A leader sends new entries to the others. When a majority has stored one, the leader marks it <dfn>committed</dfn> and only then tells the client “done”. From then on the entry can survive the loss of the leader, because any three owls you pick include at least one that has it.</p>
+      <p>Solid blocks are committed. Hollow ones are only proposals. A small bar is a blank entry, which every new leader writes first. The reason comes further down.</p>
+    </div>
+    <div class="lab" data-lab="log">
+      <h3>The shared log</h3>
+      <p class="try">Work through the tasks. The last two ask you to switch off a safety rule and see what it was for.</p>
+      <div class="rig"></div>
+      <p class="notice">When the cut-off leader returns, its unconfirmed entries are erased. No client was ever told they were safe.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="log-steps">
+    <div class="say">
+      <h3>The life of one entry</h3>
+      <ol class="steps"><li>The client sends a write to the leader.</li><li>The leader adds it to its own log, marked with its term, and sends it to every follower. It is only a proposal.</li><li>Each follower checks that the entry fits straight after what it already has. If its log has a gap or a different entry there, the leader sends the earlier part again until they match.</li><li>The follower saves the entry to disk and says so.</li><li>When a majority, counting the leader, has it, the entry is <strong>committed</strong>. Now the leader tells the client “done”.</li><li>Later messages let the followers know how far the log is committed, and each one applies those entries to its own data.</li></ol>
+      <p>A crash before step 5 may lose the entry, and the client was never told that it was safe. A crash after step 5 cannot lose it, as long as the next leader is chosen with care.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="log-fresh">
+    <div class="say">
+      <h3>Who is allowed to win</h3>
+      <p>A new leader must already know, or find out, every confirmed entry before it does anything else. Otherwise it would write over history.</p>
+      <ul><li><strong>Raft</strong> settles it at the vote. An owl refuses any candidate whose log is behind its own. Winning needs a majority, and at least one of them holds each confirmed entry, so a forgetful owl cannot win.</li><li><strong>Paxos</strong> lets anyone win, but the winner has to catch up from the others before adding anything new.</li></ul>
+      <p>Then there are leftovers: entries the old leader proposed and never got confirmed. If the new leader happens to have one, it may keep it and get it confirmed. If not, it is overwritten, which you saw when the cut-off leader came back. Both are allowed, because no client was told “done”. But a client whose request timed out does not know which it was. Each algorithm has careful rules for this corner, and the papers spell them out. It is where home-made versions go wrong.</p>
+      <p>One of those rules explains the blank entries. In Raft a leader may call an old entry confirmed only once an entry <em>from its own term</em> has reached a majority behind it. So a new leader writes a blank one at once, and does not have to wait for the next client.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="log-reads">
+    <div class="say">
+      <h3>Reads need a vote too</h3>
+      <p>A leader answering from its own memory may have been replaced without knowing it. For a linearizable read it goes round once more:</p>
+      <ol><li>Note how far the log is committed.</li><li>Ask the others, “am I still your leader in this term?”</li><li>When a majority has said yes, answer from that point in the log, or a later one.</li></ol>
+      <p>etcd does this by default. A system that uses consensus for writes, but skips this for reads, can still serve you old data. You did exactly that in the last tasks.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="log-use">
+    <div class="say">
+    <h3>One log, many decisions</h3>
+    <p>In theory every face of consensus can be turned into every other. In practice, systems build the log. Classic Paxos settles one question and stops. That is fine for a proof, but a database has a new question every millisecond. So nobody runs it bare: <dfn>Multi-Paxos</dfn> strings many decisions together into a numbered row. Raft, Zab and Viewstamped Replication were designed around the row from the start.</p>
+    <p>The reason is how much one log can carry. Here is a stretch of one, for a parcel company:</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Five log entries and what every copy does with them"><table><thead><tr><th scope="col">Position</th><th scope="col">Entry</th><th scope="col">What every copy does with it</th></tr></thead><tbody>
+    <tr><th scope="row">41</th><td>Wren claims locker 7</td><td>Locker 7 is free, so Wren gets it</td></tr>
+    <tr><th scope="row">42</th><td>add 5 to parcels</td><td>parcels = 5</td></tr>
+    <tr><th scope="row">43</th><td>Finch claims locker 7</td><td>Taken. The claim is refused</td></tr>
+    <tr><th scope="row">44</th><td>add 2 to parcels</td><td>parcels = 7</td></tr>
+    <tr><th scope="row">45</th><td>Finch claims locker 9</td><td>Locker 9 is free, so Finch gets it</td></tr>
+    </tbody></table></div>
+    <p>No copy asked any other copy about locker 7. They all read the same rows in the same order, so they all came to the same answer. <strong>The first claim on each locker wins</strong>, which is many small votes in one log. The counter is the sum of its entries. And the position only ever goes up, so Wren’s 41 can serve as a <dfn>fencing token</dfn>, a guard number that shows which of two claims is older. You will use one in sitting 15. ZooKeeper calls its version <code>zxid</code>.</p>
+    <p>Copies that start equal and apply the same log end up equal. That is <dfn>state machine replication</dfn>. <dfn>Event sourcing</dfn>, where you store what happened and compute the present from it, rests on the same idea. So does stream processing, where each consumer builds its own view from a log.</p>
+    <p>There is one condition. Applying an entry must be <dfn>deterministic</dfn>, which means that it gives the same result everywhere. “Set the price to 40” is safe. “Take off a random discount” is not, and neither is “stamp it with my clock”. Let the leader pick the value first, and log the result.</p>
+    <p>An entry can even be a whole transaction, such as a call to a procedure stored in the database, with its arguments. If every copy runs these one by one in log order, you have serializable transactions.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="choosing speed over safety, and one log per shard" id="log-unclean">
+    <div class="say">
+    <h3>Choosing to lose data</h3>
+    <p>Some systems let you relax the rule on purpose. Kafka has a setting called <dfn>unclean leader election</dfn>: if no up-to-date copy is available, let a stale one lead. You are back sooner, or back at all, and confirmed entries may be gone. Your last task in the lab was exactly this.</p>
+    <p>You can end up in the same place without choosing it. If followers copy the leader only after the client has been told “done”, any failover may promote one that lacks the last few writes. It works for months. Then it does not, and no theorem is on your side.</p>
+    <p>A cost of another kind: large databases usually keep <strong>one log per shard</strong>. Each log is in perfect order, but nothing orders two logs against each other. So a snapshot, a foreign key or a transaction that spans shards needs extra coordination.</p>
+    </div>
+  </div>
+  <div class="check" data-check="log"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Confirm only what a majority has stored, and elect only someone who has every confirmed entry. For fresh reads, check with a majority that you still lead.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="limits" data-view data-part="3" data-name="Where it strains" data-full-min="8" data-quick-min="0">
+  <header class="sit-head"><div class="sit-words"><h2>When does consensus struggle?</h2><p class="sit-lead">It is the best tool we have for this job. It is also slow to grow, picky about timeouts, and occasionally defeated by one bad cable.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="limits-size">
+    <div class="say">
+      <h3>More owls, less speed</h3>
+<p>Every decision needs a majority. Three nodes survive one failure, five survive two. Going from three to four buys nothing: you now need three of the four, and still survive only one failure.</p>
+    </div>
+    <div class="lab" data-lab="size">
+      <h3>How big a parliament?</h3>
+      <p class="try">Change the number of voters.</p>
+      <div class="rig"></div>
+      <p class="notice">Adding voters never adds write capacity. The leader sends more copies and waits for more replies.</p>
+    </div>
+  </div>
+  <div class="beat" id="limits-timeout">
+    <div class="say">
+      <h3>How patient should an owl be?</h3>
+<p>Failure is detected by silence. Wait too long and a real crash leaves you without a leader. Give up too soon and you replace leaders that were only slow, over and over, until electing them is all you do. This is hardest across regions, where delays jump around.</p>
+    </div>
+    <div class="lab" data-lab="patience">
+      <h3>Tune the timeout</h3>
+      <p class="try">Find a timeout with almost no false alarms and a quick recovery. Then make the network jumpier.</p>
+      <div class="rig"></div>
+      <p class="notice">A steady network lets you be quick. An unpredictable one makes you choose which way to be wrong.</p>
+    </div>
+  </div>
+  <div class="beat" id="limits-link">
+    <div class="say">
+      <h3>One bad link</h3>
+      <p>Here no owl has crashed. A link or two is broken, so one owl cannot hear the leader while everyone else can. In plain Raft that goes wrong in two ways:</p>
+      <ul><li><strong>The lead bounces.</strong> The deaf owl stands, wins, and then the old leader cannot hear <em>it</em>.</li><li><strong>The leader keeps being sacked.</strong> The deaf owl cannot win, but its ever higher terms make each leader resign.</li></ul>
+      <p>The cure is a <dfn>pre-vote</dfn>. Before a real election, ask: “Would you vote for me?” Owls that can still hear the leader say no, and nothing is disturbed.</p>
+    </div>
+    <div class="lab" data-lab="bounce">
+      <h3>A minute with a bad link</h3>
+      <p class="try">Compare the minute with and without the pre-vote. Then change what is wrong.</p>
+      <div class="rig"></div>
+      <p class="notice">No owl is dead, and a majority can always talk. One badly placed owl is enough to upset the rest.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="limits-list">
+    <div class="say">
+    <h3>What it feels like when it hurts</h3>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Symptoms of a strained consensus system, with causes and remedies"><table><thead><tr><th scope="col">What you see</th><th scope="col">Why</th><th scope="col">What helps</th></tr></thead><tbody>
+    <tr><th scope="row">Healthy machines refuse all requests</th><td>They are on the small side of a cut. Only a strict majority may go on</td><td>Spread the voters over three places, so that losing one leaves a majority</td></tr>
+    <tr><th scope="row">Every write got slower after a voter moved abroad</th><td>Each write waits for a majority, and so does each linearizable read</td><td>Keep a majority of the voters close to each other</td></tr>
+    <tr><th scope="row">Two more voters, and still no more writes per second</th><td>Every voter stores every entry. Nothing is divided</td><td>Shards, each with a small group of its own</td></tr>
+    <tr><th scope="row">New leaders all night, and nothing has crashed</th><td>Timeouts too short, or one bad link</td><td>A longer timeout, and a pre-vote</td></tr>
+    <tr><th scope="row">The algorithm is proven, and data is still wrong</th><td>The proof covers the algorithm. The bugs are in the code around it</td><td>Tests that break the network on purpose</td></tr>
+    </tbody></table></div>
+    <p>After such a list it is tempting to write a small failover script instead. That is the one option to avoid. <strong>Automatic failover without a proven algorithm is likely to be unsafe</strong>, and it looks fine until the first awkward night.</p>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="changing the membership, and leaderless consensus" id="limits-change">
+    <div class="say">
+      <h3>Changing the guest list, and going leaderless</h3>
+      <p>The basic algorithms take a fixed list of voters. Nodes may sleep and wake, but the list stays. Real clusters need to replace broken machines, or move from one region to another. So practical versions add <dfn>reconfiguration</dfn>. To move from region A to region B, you add voters in B, let them copy the log, and then retire the ones in A, without stopping. The change of list is itself agreed by a vote, so nobody is in doubt about whose vote counts.</p>
+      <p>Paxos usually leans on a leader too, and suffers when that leader is slow. Egalitarian Paxos (EPaxos) and its relatives have no fixed leader, and so cope better with one slow node or link.</p>
+      <aside class="trail"><h4>Beyond the chapter</h4><p>etcd ships with a 100 ms heartbeat and a 1,000 ms election timeout, and its guide suggests an election timeout of at least ten times the round trip between members. In November 2020 a half-broken switch at Cloudflare left one member of an etcd cluster unable to reach the leader, though it could reach the third member. It called election after election. The switch recovered within minutes; the API and dashboard were degraded for more than six hours.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="limits"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Consensus trades speed and minority availability for safety. Use an odd number of voters, usually three or five, and set timeouts well above your normal delays.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="coord" data-view data-part="3" data-name="Borrow a parliament" data-full-min="8" data-quick-min="6">
+  <header class="sit-head"><div class="sit-words"><h2>Do you have to build any of this yourself?</h2><p class="sit-lead">Almost never. You rent a small parliament and let your thousand servers ask it questions.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="coord-lab">
+    <div class="say">
+      <h3>Three workers, six nest boxes</h3>
+<p>ZooKeeper, etcd and Consul look like small key-value stores. Their real purpose is to let <em>other</em> systems coordinate, which is why they are called <dfn>coordination services</dfn>. You have probably used one without noticing. Every <code>kubectl apply</code> ends as a write to <strong>etcd</strong>, which is how the parts of Kubernetes agree on what should be running. <strong>ZooKeeper</strong> does the same for many older data systems. Both descend from Chubby, a lock service that Google built for itself.</p>
+      <p>Here three workers share six nest boxes. A box is any piece of work with one owner at a time, such as a scheduled job or a shard (one slice of a split-up database). A worker owns a box on a <dfn>lease</dfn>: a lock that runs out unless its holder keeps renewing it. The service in the middle keeps the list.</p>
+    </div>
+    <div class="lab" data-lab="leases">
+      <h3>The lease desk</h3>
+      <p class="try">Freeze a worker for longer than its session. Watch its boxes move, and what it does when it wakes. Then switch off the token check and repeat.</p>
+      <div class="rig"></div>
+      <p class="notice">A frozen worker does not know that time has passed. The lease alone cannot stop it. The storage has to check the number.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="coord-four">
+    <div class="say">
+    <h3>The life of one box</h3>
+    <p>Follow box 3 through the lab, and every feature of a coordination service turns up in turn:</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Features of a coordination service, in the order you meet them"><table><thead><tr><th scope="col">What happens</th><th scope="col">The feature</th><th scope="col">Needs a vote?</th></tr></thead><tbody>
+    <tr><th scope="row">Three workers want box 3. One gets it</th><td>A <strong>lock or lease</strong>: a compare-and-set that survives crashes</td><td>Yes</td></tr>
+    <tr><th scope="row">The grant comes with the number 11, and storage remembers it</th><td>A <strong>fencing token</strong>. It only goes up: <code>zxid</code> or <code>cversion</code> in ZooKeeper, the revision in etcd</td><td>Yes</td></tr>
+    <tr><th scope="row">The owner keeps saying “still here”</th><td>A <strong>session</strong> with heartbeats. A short break does no harm, nor does losing one of the service’s own servers</td><td>No</td></tr>
+    <tr><th scope="row">The owner goes silent for too long, and its claim disappears</th><td><strong>Failure detection.</strong> The session times out and frees its leases. In ZooKeeper, keys tied to a session are called ephemeral nodes</td><td>No</td></tr>
+    <tr><th scope="row">The other two hear of it at once</th><td>A <strong>notification</strong>, or watch, on a key. Nobody has to keep asking</td><td>No</td></tr>
+    <tr><th scope="row">The old owner wakes up and writes with number 11</th><td>Storage has seen 12 by now, and <strong>refuses</strong> it</td><td>The token already did the work</td></tr>
+    </tbody></table></div>
+    <p>Be exact about that last row. Storage can only refuse 11 <em>after</em> it has seen 12. So a new owner should show its number to the storage first, before it reads or decides anything.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="coord-recipe">
+    <div class="say">
+      <h3>Choosing one leader with etcd or ZooKeeper</h3>
+      <p>Suppose three copies of your invoice service run, and exactly one should do the work. The recipe is the same in every coordination service:</p>
+      <ol class="steps"><li><strong>Open a session</strong> and keep it alive with heartbeats.</li><li><strong>Try to create the key</strong> <code>/invoice/leader</code> with your own name in it, only if it does not exist, and tie it to your session. One of the three succeeds.</li><li><strong>The winner notes the number</strong> that came with the grant. That is its fencing token, and it sends the token along with every write.</li><li><strong>The others set a watch</strong> on the key and go quiet. They do not need to poll.</li><li><strong>The winner dies,</strong> or freezes. Its heartbeats stop, the session ends, and the service deletes the key.</li><li><strong>The watchers are told,</strong> race for the key again, and a new winner gets a higher number.</li></ol>
+      <p>Sharing out shards works the same way with one key per shard, plus one leader that decides who should get which. Real recipes have more corners than this, so use a library.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="coord-uses">
+    <div class="say">
+      <h3>What people do with it</h3>
+      <p><strong>Pick who is in charge.</strong> A leader for a database or a job scheduler, with a standby that takes over by itself.</p>
+      <p><strong>Share out the work.</strong> Decide which node owns which shard, move some when a node joins, and hand them on when one fails. With care, all this runs without a person watching.</p>
+      <p>It does take care, even with the helper libraries. It is still far safer than writing your own consensus.</p>
+      <p>And the parliament stays small. Three or five voters can serve a system with thousands of nodes, which would be hopeless as one giant vote. The thousands hand over their hard problems, who is alive, who leads, in what order, to a few machines that do nothing else.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="coord-not">
+    <div class="say">
+    <h3>What belongs in it</h3>
+    <p>Two questions settle nearly every case. <strong>How big is it, and how often does it change?</strong> Everything in a coordination service is held in memory by every voter (and written to disk as well), and every change waits for a majority.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="What to keep in a coordination service"><table><thead><tr><th scope="col">The data</th><th scope="col">Changes</th><th scope="col">Where it belongs</th></tr></thead><tbody>
+    <tr><th scope="row">“worker-4 runs the invoice queue”</th><td>A few times a day</td><td>Here. This is what it is for</td></tr>
+    <tr><th scope="row">Which node owns each of 500 shards</th><td>When a node joins or dies</td><td>Here</td></tr>
+    <tr><th scope="row">Page views</th><td>Thousands of times a second</td><td>An ordinary database</td></tr>
+    <tr><th scope="row">Uploaded pictures</th><td>Rarely, but they are large</td><td>Object storage</td></tr>
+    <tr><th scope="row">The fast-moving inner state of a service, which must survive a crash</th><td>Constantly</td><td>A tool made for replicating it, such as Apache BookKeeper</td></tr>
+    </tbody></table></div>
+    <p>A common pattern combines them: the fast data lives elsewhere, and the coordination service holds one short line that says who is in charge of it.</p>
+    <aside class="trail"><h4>Beyond the chapter</h4><p>etcd’s own limits show the intended scale. It stores 2 GB unless you raise the limit, suggests 8 GB as the most for a normal setup, and accepts requests of up to 1.5 MiB by default.</p></aside>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="configuration, service discovery and observers" id="coord-more">
+    <div class="say">
+    <h3>Two uses that do not need a vote</h3>
+    <p>Coordination services are also used to hand out <strong>configuration</strong> (timeouts, pool sizes) and for <strong>service discovery</strong>, which is finding the address of a service whose machines come and go. To see whether these need consensus, ask what goes wrong:</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Configuration, service discovery and leases compared"><table><thead><tr><th scope="col"></th><th scope="col">Configuration</th><th scope="col">Service discovery</th><th scope="col">A lease, to compare</th></tr></thead><tbody>
+    <tr><th scope="row">The answer is a minute old</th><td>You run with last minute’s timeout</td><td>One failed connection, then you look again</td><td>Two owners</td></tr>
+    <tr><th scope="row">There is no answer</th><td>You keep what you loaded</td><td>Nobody can call anybody</td><td>Nobody may act, which is correct</td></tr>
+    </tbody></table></div>
+    <p>Neither needs one agreed answer at every instant. They use these services because the notifications are handy, and because the service is often there already. For configuration, reading a file or a URL every minute does just as well.</p>
+    <p>For discovery the danger is the second row. So put speed and availability first. Let instances register when they start, let clients <strong>cache</strong> the addresses with an expiry time, and look again when a connection fails. DNS has long worked like this, with caches at several levels.</p>
+    <p>ZooKeeper’s <dfn>observers</dfn> suit this kind of reading. They receive the log and answer reads, but have no vote. So they add read capacity without slowing the votes, and go on answering when they are cut off. Their answers may be old.</p>
+    <aside class="trail"><h4>Beyond the chapter</h4><p>The pattern is moving inside products. Kafka needed ZooKeeper for years; version 4.0, released in March 2025, runs only with its own built-in Raft-style quorum, called KRaft.</p></aside>
+    </div>
+  </div>
+  <div class="check" data-check="coord"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Rent agreement from ZooKeeper, etcd or Consul for leases, leadership and assignments. Keep the data small and slow, and always check the fencing token where the write lands.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="sitting" id="night" data-view data-part="3" data-name="The long night" data-full-min="6" data-quick-min="5">
+  <header class="sit-head"><div class="sit-words"><h2>Can your design last the night?</h2><p class="sit-lead">Everything at once. You choose the parts, then eight things go wrong before dawn.</p><div class="sit-meta"></div></div><div class="sit-owl" aria-hidden="true"></div></header>
+  <div class="recall-slot"></div>
+  <div class="beat" id="night-lab">
+    <div class="say">
+      <h3>Twigpost needs you</h3>
+<p>Twigpost runs parcel lockers in two regions. A courier claims a locker, drops a parcel, and the customer gets a code. Customers watch a status page. Each night, one job bills the couriers.</p>
+      <p>Make six choices. Many designs limp through, and very few go untouched. Then let the night begin.</p>
+    </div>
+    <div class="lab" data-lab="night">
+      <h3>Six choices, eight troubles</h3>
+      <p class="try">Choose, run the night, read what broke, then change one choice and run it again.</p>
+      <div class="rig"></div>
+      <p class="notice">Some choices are wrong only on certain nights. That is why these bugs reach production.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="night-one">
+    <div class="say">
+    <h3>Step back: what really needed a vote?</h3>
+    <p>Twigpost keeps hundreds of facts. Go through the ones you decided about, and see how few of them had to be agreed.</p>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Which Twigpost facts need agreement"><table><thead><tr><th scope="col">The fact</th><th scope="col">What it needs</th><th scope="col">Why</th></tr></thead><tbody>
+    <tr><th scope="row">Who owns locker 12</th><td>A vote</td><td>Two owners cannot be undone once both parcels are on their way</td></tr>
+    <tr><th scope="row">Which server bills tonight</th><td>A vote, plus a token that the ledger checks</td><td>A second bill is a real charge on a real courier</td></tr>
+    <tr><th scope="row">Where a parcel is now</th><td>The nearest copy, never going backwards</td><td>A few seconds late harms nobody</td></tr>
+    <tr><th scope="row">The order of a parcel’s events</th><td>A hybrid clock</td><td>Causes must come before effects. Nobody has to win</td></tr>
+    </tbody></table></div>
+    <p>If one machine could decide everything and never die, even the first two rows would be easy. A lock, a unique name, a counter and an ordered log are all trivial when there is a single decider. <strong>Consensus gives a group of machines one agreed order of operations</strong>, so that together they behave like one careful clerk, and go on doing so when some of them fall over.</p>
+    <p>That is worth its price for the few facts that must never fork. For the rest, a leaderless or multi-leader store that answers at once and tidies up later is often the better design, and logical clocks help it to tidy up properly.</p>
+    </div>
+  </div>
+  <div class="beat plain" id="night-monday">
+    <div class="say">
+      <h3>What to do on Monday</h3>
+<aside class="trail"><h4>Beyond the chapter</h4><ul><li>List every place your code reads from a replica straight after a write, or in a job started by that write.</li><li>Find each lock in your system. Ask what happens if its holder pauses for a minute. If nothing checks a fencing token, write that down.</li><li>For each automatic failover, ask which consensus system makes the decision. If the answer is “a script”, start there.</li><li>Look up the default read mode of each store you depend on.</li></ul></aside>
+    </div>
+  </div>
+  <div class="beat plain extra" data-full="six interview questions with short answers" id="night-ask">
+    <div class="say">
+      <h3>If somebody asks you in an interview</h3>
+      <p>Say your answer out loud first, then open it.</p>
+      <div class="qa">
+      <details><summary>“Is your database strongly consistent?”</summary><p>Ask which promise is meant. Linearizable is about fresh single reads, serializable is about transactions. Then say what happens to reads from followers.</p></details>
+      <details><summary>“Explain CAP.”</summary><p>During a network partition, a replica that is cut off must either refuse or risk a stale or clashing answer. The rest of the time the trade is speed against freshness, which CAP does not cover.</p></details>
+      <details><summary>“We use quorums, so are we safe?”</summary><p>Not by itself. A read can meet a write that is still spreading, and wall clocks can put writes in the wrong order. A compare-and-set needs consensus.</p></details>
+      <details><summary>“How do you make sure a job runs only once?”</summary><p>A lease from a coordination service picks the owner. A fencing token, checked where the write lands, stops an old owner who wakes up late.</p></details>
+      <details><summary>“Why three or five nodes, and not four?”</summary><p>Four voters need three for a majority, so they survive one failure, the same as three do. The extra node only adds work.</p></details>
+      <details><summary>“What does Raft do when the leader is cut off?”</summary><p>The majority side elects a leader in a higher term. The old one cannot confirm anything, and steps down when it hears the higher number. Its unconfirmed entries are erased.</p></details>
+      </div>
+      <p class="small">These six are beyond the chapter: the ideas are in it, the questions are not.</p>
+    </div>
+  </div>
+  <div class="check" data-check="night"></div>
+  <div class="takeaway"><h3>Take this with you</h3><p>Spend agreement only on facts that must never fork, borrow it from proven software, and let everything else be fast and forgiving.</p></div>
+  <div class="sit-next"></div>
+</section>
+
+<section class="cheat" id="cheat" data-view>
+  <h2>The cheat sheet</h2>
+  <p>Everything worth keeping, in about four minutes. Each heading takes you back to its sitting.</p>
+  <div class="cheat-grid">
+    <article><h3><a href="#copies">Linearizable</a></h3><p>Looks like one copy. Each operation takes effect at one instant between request and reply. No answer is older than one already seen, by anybody. It applies to one object at a time.</p><p><strong>How to check a history:</strong> put one mark inside each bar. If the marks can run forwards in time and every read returns the latest write, it passes.</p></article>
+    <article><h3><a href="#serial">Not the same as serializable</a></h3><p>Serializable: whole transactions behave as if run one at a time, in some order, and may read old data. Linearizable: single reads are fresh, and write skew is still possible. Both together: strict serializable.</p></article>
+    <article><h3><a href="#need">Need it for</a></h3><p>Locks, leases, leader election, unique names, balances, last-item stock, and data whose news travels by a second channel.</p><p><strong>Skip it for</strong> feeds, counters, status pages, and rules you can fix with a refund.</p></article>
+    <article><h3><a href="#replicas">Who gives it</a></h3><p>Single leader: possible. Consensus: yes, if reads are checked. Multi-leader: no. Leaderless: assume no, even with w&nbsp;+&nbsp;r&nbsp;&gt;&nbsp;n.</p></article>
+    <article><h3><a href="#price">CAP and the daily price</a></h3><p>When partitioned, be consistent or available. It says nothing about slowness or crashes. The everyday cost is latency, and its floor follows how unpredictable the network is.</p></article>
+    <article><h3><a href="#ids">IDs</a></h3><p>One counter: in order, one machine. Shards, blocks, random: unique, not in order. Time first (UUIDv7, Snowflake): roughly in order. Never use the order as proof.</p></article>
+    <article><h3><a href="#clocks">Logical clocks</a></h3><p>Lamport: add one per event, and catch up when you hear a higher number. Ranks everything, never puts effect before cause. Hybrid: the same, close to real time. Vector: also spots concurrent events, but grows with the nodes.</p></article>
+    <article><h3><a href="#realtime">Real-time order</a></h3><p>Logical clocks miss links they never heard about. Use one crash-safe counter that reserves batches, or wait out a trusted clock error as Spanner does. Neither can grant a lock when nodes may fail.</p></article>
+    <article><h3><a href="#promise">Consensus</a></h3><p>Agreement, integrity, validity: never broken. Termination: as long as a majority is up. Below that it stops rather than lies.</p></article>
+    <article><h3><a href="#faces">One problem</a></h3><p>One agreed value, compare-and-set, a shared log and atomic commit can each be built from any other. Fetch-and-add settles things between two nodes only. In atomic commit, a single no is final.</p></article>
+    <article><h3><a href="#elect">Elections</a></h3><p>Numbered terms, one vote each, majority wins, so at most one leader per term. The higher term beats the lower. Unlike two-phase commit, a majority is enough and anyone may stand.</p></article>
+    <article><h3><a href="#log">The log</a></h3><p>Confirm an entry once a majority has stored it. Elect only someone whose log is not behind. Before a fresh read, check with a majority that you still lead.</p></article>
+    <article><h3><a href="#limits">Sizes and strains</a></h3><p>3 voters survive 1 failure, 5 survive 2, 4 still survive only 1. More voters means slower, never faster. Set timeouts well above normal delays. Use a pre-vote against bad links.</p></article>
+    <article><h3><a href="#coord">In practice</a></h3><p>Use etcd, ZooKeeper or Consul. A lease picks the owner, a fencing token stops the late one, a session notices death, a watch spreads the news. Small, slow data only. Cache service discovery.</p></article>
+  </div>
+  <h3 class="cheat-sub">Which tool for which worry?</h3>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Which tool for which worry"><table><thead><tr><th scope="col">Your worry</th><th scope="col">Reach for</th></tr></thead><tbody>
+<tr><th scope="row">Two workers must never own the same thing</th><td>A lease, plus a fencing token checked by the storage</td></tr>
+<tr><th scope="row">Two people must never claim the same name</th><td>A compare-and-set or unique key on one linearizable store</td></tr>
+<tr><th scope="row">News of a change arrives before the change does</th><td>The version carried with the news, or a read from the leader</td></tr>
+<tr><th scope="row">Several rows must change together or not at all</th><td>A transaction</td></tr>
+<tr><th scope="row">Events must be listed so that causes come first</th><td>A hybrid logical clock</td></tr>
+<tr><th scope="row">Two offline edits must not overwrite each other</th><td>A vector clock, and a merge</td></tr>
+<tr><th scope="row">A page may be a few seconds old</th><td>The nearest copy, but never older than this user has already seen</td></tr>
+</tbody></table></div>
+  <p class="cheat-links"><a class="btn" href="#home">Back to the oak</a> <a href="../11-batch-processing/index.html">Next chapter: Batch Processing</a></p>
+</section>
+
+</main>
+</div>
+<footer class="foot">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <nav class="foot-links" aria-label="Neighbouring chapters"><a href="../09-distributed-trouble/index.html">Previous chapter: The Trouble with Distributed Systems</a><a href="../11-batch-processing/index.html">Next chapter: Batch Processing</a></nav>
+  <p class="foot-links"><a href="../../index.html">All chapters</a><a href="#cheat">Cheat sheet</a><button type="button" class="linkish" id="resetAll">Forget my progress here</button></p>
+  <p id="resetNote" aria-live="polite"></p>
+</footer>
+<dialog class="tree" id="tree" aria-labelledby="treeTitle">
+  <div class="tree-top"><h2 id="treeTitle">Branches</h2><button type="button" class="btn quiet" id="closeTree">Close</button></div>
+  <ol id="treeList"></ol>
+  <p class="tree-foot"><a href="#home">The great oak</a><a href="#cheat">Cheat sheet</a><a href="../../index.html">All chapters</a></p>
+</dialog>
+<script src="js/lin.js"></script>
+<script src="js/raft.js"></script>
+<script src="js/models.js"></script>
+<script src="js/art.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/labs-history.js"></script>
+<script src="js/labs-copies.js"></script>
+<script src="js/labs-order.js"></script>
+<script src="js/labs-moot.js"></script>
+<script src="js/labs-services.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

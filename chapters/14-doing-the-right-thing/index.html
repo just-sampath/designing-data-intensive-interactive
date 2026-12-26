@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>You, Approximately: an exhibition about data and doing right by people</title>
+<meta name="description" content="A walk-through exhibition about prediction, bias, tracking, consent and stored data. It keeps notes on your visit, only if you agree and only on your device, then shows how wrong such notes can be.">
+<meta name="theme-color" content="#d3dedd">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231b2a5e'/%3E%3Cg fill='%23f5a3c0'%3E%3Crect x='11' y='5' width='11' height='2'/%3E%3Crect x='8' y='9' width='17' height='2'/%3E%3Crect x='7' y='13' width='18' height='2'/%3E%3Crect x='5' y='17' width='19' height='2'/%3E%3Crect x='8' y='21' width='13' height='2'/%3E%3Crect x='13' y='25' width='8' height='2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&amp;family=Familjen+Grotesk:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="css/gallery.css">
+<link rel="stylesheet" href="css/exhibits.css">
+</head>
+<body data-room="lobby">
+<a class="skip" href="#main">Skip to the room</a>
+<header class="top">
+  <div class="top-names">
+    <a class="home" href="../../index.html">All sites</a>
+    <h1><a href="#lobby">You, Approximately</a></h1>
+  </div>
+  <nav class="strip" aria-label="Rooms" id="strip"></nav>
+  <div class="toolbar">
+    <button type="button" id="open-plan" aria-haspopup="dialog">Plan</button>
+    <span class="bar-here" id="bar-here"></span>
+    <button type="button" id="open-notes" aria-haspopup="dialog"><span>Notebook</span> <span class="count" id="note-count">off</span></button>
+  </div>
+</header>
+<noscript><p class="noscript">The exhibits need JavaScript. Every room's text is below and reads without it.</p></noscript>
+<main id="main">
+
+<section class="room" id="lobby" aria-labelledby="h-lobby">
+  <div class="hero">
+    <div class="hero-words">
+      <h2 class="wall-title" id="h-lobby" tabindex="-1">This exhibition is about you. It will get you wrong.</h2>
+      <p class="lede">Walk through ten rooms about what software does to the people inside its data. If you allow it, a notebook records your visit: clicks, pauses, choices. Then it does what plenty of companies do with such records, and guesses who you are.</p>
+      <fieldset class="door-ask" id="door-ask">
+        <legend>May the notebook record your visit?</legend>
+        <div class="equal">
+          <button type="button" data-consent="yes">Yes, take notes on me</button>
+          <button type="button" data-consent="no">No, take no notes</button>
+        </div>
+        <p class="status" id="consent-status" role="status">You have not answered, so nothing is being recorded.</p>
+      </fieldset>
+    </div>
+    <div class="hero-frame">
+      <div class="frame" id="hero-portrait"></div>
+      <div class="plate">
+        <p><b>Portrait of a visitor</b>, unfinished</p>
+        <p>One stroke for each line in the notebook.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="hang">
+    <h3 class="side-head">What happens to the notes</h3>
+    <div class="prose">
+      <p><b>Nothing you do here leaves this device.</b> Notes live in this browser's own storage. The page also carries a security policy that shuts the usual ways a script could send something out: background requests, forms, invisible pictures. The browser enforces it. You can check in the network tab.</p>
+      <ul>
+        <li><b>Saying no costs nothing.</b> Every room works. Where a room would show guesses about you, it shows an invented stand-in visitor.</li>
+        <li><b>Notes run out.</b> Anything older than 30 days is deleted the next time you open this page, and there are never more than 300.</li>
+        <li><b>Erase them whenever you like</b> from the Notebook button, which is on screen in every room.</li>
+        <li><b>Your place is saved separately</b>, so you can stop and come back: rooms finished, quiz ideas to revisit, your pace. The same reset clears that too.</li>
+      </ul>
+      <p>One honest exception. Fetching the page itself tells the web host, and Google Fonts for the lettering, that somebody at your internet address asked for some files. Nearly every site does this. A request is already a record, which is a fair place to begin.</p>
+    </div>
+  </div>
+
+  <div class="hang">
+    <h3 class="side-head">Choose a pace</h3>
+    <div class="prose">
+      <div class="pace" id="pace" role="radiogroup" aria-label="Pace of the visit">
+        <button type="button" role="radio" data-pace="full" aria-checked="true"><b>Full visit</b><span data-mins="full"></span></button>
+        <button type="button" role="radio" data-pace="quick" aria-checked="false"><b>Short visit</b><span data-mins="quick"></span></button>
+      </div>
+      <p class="small" id="pace-note">The full visit shows everything. Switch at any time from the Plan.</p>
+      <p class="small">The rooms teach the last chapter of <cite>Designing Data-Intensive Applications</cite>. Anything we added is in a box marked "Beyond the chapter", or <span class="later">underlined with dots like this</span>.</p>
+    </div>
+  </div>
+
+  <div class="hang">
+    <h3 class="side-head">Why engineers belong in this</h3>
+    <div class="prose">
+      <p>You already know how to ask whether a system is fast enough and whether it will survive a crash. This room adds a question: <b>what does it do to people?</b> A users table is full of them. Each row is somebody's address, habits, illness, bad month, and each of those people deserves the care you would want for your own row.</p>
+      <p>A feature does what its ticket says, and also a few things the ticket never mentioned. A sales leaderboard raises sales. It also tells the newest person on the team, every morning, that she is last. Nobody asked for that line, and nobody will find it in a test report. <b>The people best placed to notice are often the ones who wrote the query.</b></p>
+    </div>
+  </div>
+
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>One query, three letters</h3>
+      <p><b>Try</b> giving the same result set to three different senders, then switch the mistaken row on.</p>
+      <p><b>Notice</b> that the SQL never changes.</p>
+    </figcaption>
+    <div class="sheet" data-ex="letters"></div>
+  </figure>
+
+  <div class="hang">
+    <h3 class="side-head">No linter for this</h3>
+    <div class="prose">
+      <p>You could not have said whether that query was decent or shabby by reading it. <b>You had to know who was sending the letter and what it did to the person who opened it.</b> That does not let the author of the query off. It means the use belongs in the design review, next to the indexes.</p>
+      <p>It is awkward work, because you cannot write a unit test for "fair". Sensible people read the word differently and may still disagree after an hour. Computing does have a professional code, published by the ACM (a large association of computing professionals). When did you last hear it mentioned in sprint planning?</p>
+      <p>A form to tick will not do the job either. Think of it as <b>running a service in production</b>. You do not declare the service healthy on launch day and then stop looking. You watch what it does, you listen to the people using it, and when it hurts somebody there is a name on the rota. This needs the same three things: regular looking, the voices of the people on the receiving end, and somebody who will answer for the result.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="lobby"></aside>
+  <p class="takeaway">The same data can help somebody or hurt them. Deciding which is part of the engineering, and it never gets finished.</p>
+  <div class="doorq" data-doorq="lobby"></div>
+</section>
+
+<section class="room" id="dots" aria-labelledby="h-dots">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-dots" tabindex="-1">Every log line is a small observation of a person</h2>
+    <p class="ask">When does ordinary product analytics turn into watching people?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Behavioural data</dfn> Records made as a side effect of someone using a thing: clicks, pauses, places, times. Your access log is some.</p>
+    <div class="prose">
+      <p>Someone types a recipe into your app and presses Save. She asked you to keep it, and you keep it. That is a service. Now the app also notes that she opened it at 03:10, from the hospital wifi, four nights running. <b>She did not ask for that, and the note may serve somebody other than her.</b></p>
+      <p>Here is what one invented resident's phone reported in one invented week. Read it as an analyst's script would.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>A week of dots</h3>
+      <p><b>Try</b> to keep the bus planner working while making the claims about this person disappear.</p>
+      <p><b>Notice</b> which setting does the most, and how little was needed in the first place.</p>
+    </figcaption>
+    <div class="sheet" data-ex="dots"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Dots with timestamps are a biography</h3>
+    <div class="prose">
+      <p>No single dot was sensitive. <b>Joined up, they gave an address, an employer, an illness, a belief and a relationship.</b> And it can run ahead of the person. A slower walk to the tram, week after week, may be on the server months before he mentions it to a doctor.</p>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>Coarser is safer, not safe. A 2013 study of 1.5 million phone users found that four points in time and place were enough to single out 95 percent of them, with no names in the data. Rounding helps against the simple script here. A determined analyst with a second dataset is a harder opponent.</p></div>
+      <h3>Who is the tracking for? Follow one row</h3>
+      <p>A woman searches a free recipe app for "no sugar". The app writes one line: who, what, when. Here are three things that can happen to it.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Use</th><th scope="col">Who it serves</th><th scope="col">What has to be kept</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Show her the searches she saved</th><td>Her. She asked for it and can clear it</td><td>Her own list, until she deletes it</td></tr>
+          <tr><th scope="row">Put better recipes first, suggest what cooks often buy with them, choose between two layouts</th><td>Her and the app. The next search is better for everyone</td><td>Counts. Names add nothing, and a few weeks will do</td></tr>
+          <tr><th scope="row">File her under "health worries" and sell that audience</th><td>The advertiser, who is the one paying</td><td>Her identity, everything else she did, for years</td></tr>
+        </tbody></table></div>
+      <p>The line of code that writes the row is the same each time. What moves it down the table is the <b>business model</b>. Once adverts pay for the app, the advertiser is the customer and her attention is the stock, so there is a steady reason to record more, keep it longer and keep her scrolling.</p>
+    </div>
+  </div>
+  <figure class="exhibit" data-full="Say it with the other word, a small experiment with sentences">
+    <figcaption class="plate">
+      <h3>Say it with the other word</h3>
+      <p><b>Try</b> typing something your team really says about its data. The swap was suggested by the cryptographer Daniel J. Bernstein. Nothing you type is stored, not even in the notebook.</p>
+      <p><b>Notice</b> whether you would still put it on a slide.</p>
+    </figcaption>
+    <div class="sheet" data-ex="words"></div>
+  </figure>
+  <div class="hang">
+    <p class="term"><dfn>Surveillance</dfn> Systematic watching, by a party with its own interests. A useful lens here, and not a verdict on every metrics table.</p>
+    <div class="prose">
+      <h3>Take an inventory of one ordinary flat</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Bought for</th><th scope="col">Also in a position to know</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Doorbell with a camera</th><td>Who visits, and how often</td></tr>
+          <tr><th scope="row">Robot vacuum</th><td>The floor plan</td></tr>
+          <tr><th scope="row">Smart electricity meter</th><td>When people get up, go out and go away</td></tr>
+          <tr><th scope="row">Speaker that answers questions</th><td>Whatever is said near it. The microphone waits for its name</td></tr>
+          <tr><th scope="row">Phone</th><td>Most of the above, in every other building too</td></tr>
+        </tbody></table></div>
+      <p>Cheap devices often stop getting security updates long before they stop working, so the maker may not be the only one listening. <b>Nobody was ordered to install any of this.</b> We paid for it, because it is useful, and living without it gets harder every year. The other end is usually a firm with something to sell and not a state that wants obedience. That difference matters. It is also a difference of owner, and owners change.</p>
+      <h3>"I have nothing to hide"</h3>
+      <p>Try the sentence in other mouths. A teacher in a country where her marriage is illegal. A reporter's source. A man whose faith was unremarkable until the last election. <b>Having nothing to hide is partly a fact about you and partly a fact about who is in charge.</b> The sentence also assumes the data will only ever pick your next film.</p>
+      <h3>When the log turns into a decision</h3>
+      <p>Drivers of some General Motors cars switched on a feature that rated their driving. The US Federal Trade Commission said their braking, speed and location records were then sold to agencies that insurers consult, without drivers properly agreeing. Some learned of it when a premium went up. <span class="later">The order against the company became final in January 2026 and bars that kind of sharing for five years.</span></p>
+      <p>Two things to take from it. First, <b>optional things drift towards being conditions</b>: a wristband that earns a discount on health cover this year can be the price of having cover later. Second, <b>a sensor knows more than its label</b>. A watch's motion sensor can give away what its wearer types. <span class="later">In 2014 researchers picked up traces of speech with a phone's gyroscope, the part that tells it which way up it is.</span> "It's only the motion sensor" is not a safe sentence, and the methods keep improving.</p>
+      <p>Once a log helps to decide about cover, work or housing, it has stopped being a record of the past. It is a prediction about a person, and those have rooms of their own further on.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="dots"></aside>
+  <p class="takeaway">Behavioural records are observations of people. Ask whom each one serves, and remember that a dull field plus a timestamp can add up to a private life.</p>
+  <div class="doorq" data-doorq="dots"></div>
+</section>
+
+<section class="room" id="yes" aria-labelledby="h-yes">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-yes" tabindex="-1">A yes only counts if no was possible</h2>
+    <p class="ask">People clicked "I agree". Why is that not the end of the matter?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Consent</dfn> Agreement by someone who knew what they were agreeing to and could have refused.</p>
+    <div class="prose">
+      <p>The usual defence of tracking is a bargain: a free service in exchange for some data, terms accepted, everyone content. People do get real value from these services. But look at how the yes was obtained. You are designing the screen that 1,000 visitors will see before their data is used for advertising profiles.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>The consent screen</h3>
+      <p><b>Try</b> to get the most yeses. Then try to get the most yeses that people meant.</p>
+      <p><b>Notice</b> that the two screens look nothing alike.</p>
+    </figcaption>
+    <div class="sheet" data-ex="consent"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Lending a car, lending your clicks</h3>
+    <div class="prose">
+      <p>You know what proper agreement looks like, because you do it with neighbours. Suppose one asks to borrow your car, and compare.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">You would ask</th><th scope="col">The neighbour</th><th scope="col">The app</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">What for?</th><td>"To fetch a sofa"</td><td>"To provide our services." That covers both fixing the search box and paying for it with adverts</td></tr>
+          <tr><th scope="row">Can we settle on less?</th><td>"Fine, just the trailer"</td><td>All of it or none. The app writes the terms, and may rewrite them</td></tr>
+          <tr><th scope="row">When is it back?</th><td>"By six"</td><td>Never quite. Copies are joined with other people's rows and with bought-in data, in tables you will not hear about</td></tr>
+          <tr><th scope="row">Is it yours to lend?</th><td>Yes</td><td>Partly. Your address book is full of people who were not asked</td></tr>
+        </tbody></table></div>
+      <p>The comparison has a limit. A car comes home, and <b>data is copied</b>, so "give it back" has no plain meaning. That makes the first answer matter more. The last row is the next exhibit.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>The people who never signed</h3>
+      <p><b>Try</b> moving the share of a town that has joined an app and uploaded its contacts.</p>
+      <p><b>Notice</b> how few members it takes before nearly every non-member is on file too.</p>
+    </figcaption>
+    <div class="sheet" data-ex="town"></div>
+  </figure>
+  <div class="hang">
+    <p class="term"><dfn>Network effect</dfn> A service gets more useful as more people join. It also gets more costly to stay out of.</p>
+    <div class="prose">
+      <h3>"Then don't use it"</h3>
+      <p>Look at the same town again with the other reading: how many of a non-member's friends can now only be reached on the app. When the school, the club and the parking meter all want the app, <b>staying out has a price</b>. And the app is not waiting politely: streaks, surprise rewards and endless scroll are borrowed from slot machines, to make leaving hard.</p>
+      <p>Compare two people who dislike the same service. One is a consultant. She reads the policy, asks a friend who is a lawyer, and tells her clients to send email. The other cleans offices for an agency that hands out shifts in the service's group chat at five in the morning. Both have been told they are free to leave. <b>It costs one of them an evening and the other her work.</b></p>
+      <h3>What the European rules ask</h3>
+      <p>The EU's General Data Protection Regulation (GDPR) sets a demanding standard. In plain words, consent has to be:</p>
+      <ul>
+        <li><b>Free.</b> You can say no, or change your mind later, without being punished for it.</li>
+        <li><b>Specific.</b> One yes per purpose.</li>
+        <li><b>Informed.</b> Written so that an ordinary reader understands it.</li>
+        <li><b>Unambiguous.</b> You did something to agree. A box ticked in advance, or silence, does not count.</li>
+      </ul>
+      <p>Consent is also not the only lawful ground. A few others:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Ground</th><th scope="col">Everyday example</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A contract needs it <span class="later">(added here)</span></th><td>Using an address to deliver the parcel</td></tr>
+          <tr><th scope="row">A legitimate interest, weighed against the person's own</th><td>Counting failed logins to stop stolen passwords being tried, or spotting a stolen card</td></tr>
+          <tr><th scope="row">Another law requires it</th><td>Keeping payroll records for the tax office</td></tr>
+          <tr><th scope="row">Someone's life depends on it</th><td>Telling a paramedic about an allergy</td></tr>
+        </tbody></table></div>
+      <p>Online, consent remains the one you will meet most. This is a sketch to help you ask better questions, and not legal advice.</p>
+    </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">The question at our own door</h3>
+    <div class="prose" id="own-door"></div>
+  </div>
+  <aside class="noted" data-noted="yes"></aside>
+  <p class="takeaway">A high opt-in rate measures the screen as much as the people. Look for a yes that was understood, asked for one purpose, and free to refuse.</p>
+  <div class="doorq" data-doorq="yes"></div>
+</section>
+
+<section class="room" id="dial" aria-labelledby="h-dial">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-dial" tabindex="-1">Privacy is getting to decide who knows</h2>
+    <p class="ask">People post their whole lives online. Doesn't that prove nobody cares about privacy?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Privacy</dfn> Here: a right to decide. Which fact, to which person, for which purpose.</p>
+    <div class="prose">
+      <p>You might tell a stranger on a train something you would never tell your boss. Nothing about that is inconsistent. <b>Keeping secrets is one use of privacy. Telling the right people is another.</b> Try it with one fact.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>Who gets to know</h3>
+      <p><b>Try</b> choosing a fact and setting each dial as you would in life. Then hand the fact to an app.</p>
+      <p><b>Notice</b> which dial does not turn.</p>
+    </figcaption>
+    <div class="sheet" data-ex="dials"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">The right did not vanish. It moved.</h3>
+    <div class="prose">
+      <p>A man giving up gambling may tell his support group everything and want his bank to know nothing. Same fact, two answers, and both are his to give. When a company works the fact out from his taps, <b>somebody is still deciding who learns it. It just isn't him.</b> "Trust us with it" is a request to hand over that decision.</p>
+      <p>The company then has reasons to stay quiet about what it knows: customers would find it unsettling, and competitors would find it useful. So the knowledge surfaces sideways, as an audience an advertiser can pick. The export has no names in it. An advert aimed at "recently stopped betting" still lit up the right phone, <b>and its owner never chose to tell anyone.</b></p>
+      <h3>What privacy settings do</h3>
+      <p>They control what other users see. That is worth having. They usually say nothing about what the operator itself may do with the data internally, and "we never sell it" leaves that untouched too.</p>
+      <h3>What changed is the price</h3>
+      <p>Work it out. To follow one person round the clock by hand you need about a dozen people in shifts, every day of the year. To follow the same person through an app you need a log line of perhaps 200 bytes for each tap. At 2,000 taps a day that comes to about 150 megabytes a year, <b>which costs a few pence to store</b>. So nobody has to choose whom to follow any more. It is cheaper to follow everyone.</p>
+      <p>Intimate knowledge has always had keepers. Your pharmacist could guess a good deal about you, and would lose her licence for gossiping. The new keepers hold far more, and <b>much of what binds them is a page of terms they wrote themselves</b>.</p>
+    </div>
+  </div>
+  <figure class="exhibit" data-full="On this day, an exercise in filtering painful memories">
+    <figcaption class="plate">
+      <h3>On this day</h3>
+      <p><b>Try</b> writing the rules for a feature that shows people an old post each morning. Eight posts are waiting.</p>
+      <p><b>Notice</b> that no filter on popularity finds the ones that hurt.</p>
+    </figcaption>
+    <div class="sheet" data-ex="memory"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Correct, and still the wrong thing to show</h3>
+    <div class="prose">
+      <p>The numbers in that post were accurate. The person tagged in it had died. Software has no idea what is painful or out of place unless somebody designs for it, so <b>assume that some of your data is wrong, unwanted or badly timed</b>, and build the ways out: hide this, never show this person, that is not me, ask me first.</p>
+      <p>Avoiding "creepy" is a weaker goal. It manages how the collection looks and leaves the collection alone.</p>
+    </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">A fair objection</h3>
+    <div class="prose objection">
+      <p>Nobody wants forty dials for every photo. True: endless prompts are their own kind of failure. Good defaults do most of the work, as long as the default is the answer the person would have given and the dial still turns when they reach for it.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="dial"></aside>
+  <p class="takeaway">Privacy is a decision that belongs to the person. Quiet collection hands that decision to a company, and a settings page only gives part of it back.</p>
+  <div class="doorq" data-doorq="dial"></div>
+</section>
+
+<section class="room" id="store" aria-labelledby="h-store">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-store" tabindex="-1">Whatever you keep, somebody else can want</h2>
+    <p class="ask">Storage is cheap. What does it really cost to keep everything?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Data broker</dfn> A firm that buys personal records from many sources, joins them up and sells the result, usually for marketing and usually out of sight.</p>
+    <div class="prose">
+      <p>"Keep it, we might need it" is the most natural sentence in a design meeting. Disks are cheap and deleting feels risky. So the rows go into the database, then the warehouse (a second store, used for reports), then the backups. Run a store room for fifteen years and see what else happens to the boxes.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>The store room</h3>
+      <p><b>Try</b> finding settings that keep most of the usefulness and little of the exposure.</p>
+      <p><b>Notice</b> what the tenth year of history adds to each side.</p>
+    </figcaption>
+    <div class="sheet" data-ex="store"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Who comes for it</h3>
+    <div class="prose">
+      <p>"It's all encrypted" is the usual answer. Put that answer to each visitor in turn.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Visitor</th><th scope="col">Way in</th><th scope="col">Does your encryption stop them?</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Burglar</th><td>A stolen login, an unpatched server</td><td>Sometimes. Not if they come in through the app, which can read everything</td></tr>
+          <tr><th scope="row">Colleague</th><td>An ordinary account and some curiosity</td><td>No. Seeing the rows is part of the job</td></tr>
+          <tr><th scope="row">State, yours or another</th><td>A court order, a quiet word with management, pressure, or hackers of its own</td><td>Rarely. If you hold the keys, you can be told to use them</td></tr>
+          <tr><th scope="row">Buyer</th><td>Takes over the firm, or picks through its remains after a bankruptcy</td><td>No. The keys are in the sale</td></tr>
+          <tr><th scope="row">Next boss</th><td>A meeting where old promises are "reviewed"</td><td>No</td></tr>
+        </tbody></table></div>
+      <p><b>An empty shelf stops all five.</b> <span class="later">When the DNA-testing firm 23andMe went bankrupt in 2025, a court approved the sale of a business holding the genetic data of millions of customers. The buyer was a non-profit led by a co-founder. It could have been somebody else.</span></p>
+      <p>Every one of those visitors can also turn up later. You are trusting today's managers and today's government, <b>and every one that follows for as long as you keep the rows</b>. The security writer Bruce Schneier warns against building anything that a police state could use one day. So ask before you build: would you be happy to hand this to the worst government your country might ever have?</p>
+      <h3>Asset, waste or hazard?</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">If you call it</th><th scope="col">You are saying</th><th scope="col">What that leaves out</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Exhaust</th><td>A leftover that would otherwise go to waste</td><td>Often it is the point, and the app is the bait that produces it</td></tr>
+          <tr><th scope="row">Labour</th><td>People's activity makes the thing that pays for the service</td><td>Nobody agreed a wage</td></tr>
+          <tr><th scope="row">Oil, or gold</th><td>Valuable, so hoard it</td><td>Oil does not contain people</td></tr>
+          <tr><th scope="row">Hazardous material</th><td>Useful, dangerous, handle on purpose</td><td>Little. This one leads to better designs</td></tr>
+        </tbody></table></div>
+      <p>The value is real: brokers trade in it, and young companies are priced by how many people they can reach. That is <b>why</b> it is dangerous. Things nobody wants do not get stolen.</p>
+      <h3>Watching without being watched</h3>
+      <p>Knowing a great deal about people who know little about you is a form of power. It is why police states put so much effort into watching and so little into explaining. A technology firm can hold the same kind of advantage without any wish to govern. Try asking one what it has concluded about you, and from what.</p>
+    </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">A fair objection</h3>
+    <div class="prose objection">
+      <p>Some history earns its place. Medical follow-up, accounts, safety records and fraud patterns need years. Then say so, write down the purpose and the end date, and protect it accordingly. The habit to drop is keeping things with <b>no reason and no date</b>.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="store"></aside>
+  <p class="takeaway">Old records lose usefulness quickly and keep their danger. Data you never collected cannot be stolen, sold or demanded.</p>
+  <div class="doorq" data-doorq="store"></div>
+</section>
+
+<section class="room" id="line" aria-labelledby="h-line">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-line" tabindex="-1">When a guess is wrong, somebody pays</h2>
+    <p class="ask">Why does predicting people need more care than predicting disk failures?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Predictive analytics</dfn> Using records of the past to estimate what will happen next. A list of customers "likely to cancel" is a small version of it.</p>
+    <div class="prose">
+      <p>The rooms so far were about gathering and keeping. From here on, somebody uses the rows to guess.</p>
+      <p>Suppose a model says a disk is healthy and it dies that night. You swap it. The disk has lost nothing. Now predict a person: will she miss the rent, skip the appointment, return the hire car with a dent? <b>The prediction is about her, and so are the consequences.</b> A door opens or stays shut.</p>
+      <p>Play the part of a letting platform. Each dot below is an applicant, placed by a risk score. Everybody at or beyond your line is refused a flat.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>The line</h3>
+      <p><b>Try</b> dragging the line to where the landlord loses least. Then show the outcomes, which a real platform never sees for the people it refused.</p>
+      <p><b>Notice</b> where the line goes once refused people's losses are on the bill.</p>
+    </figcaption>
+    <div class="sheet" data-ex="line"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Why the answer drifts to no</h3>
+    <div class="prose">
+      <p>Look at it from the landlord's side. A flat empty for a fortnight costs a little. A tenant who stops paying costs a lot. So <b>when in doubt, refuse</b>. A marketplace deciding whether to let a new seller in has the same lopsided sum, and so does a phone shop handing out handsets on credit. Each of them is being perfectly sensible.</p>
+      <p>The sum leaves out one thing: what the refusal costs the person refused. That never reaches the landlord's dashboard, so nobody is optimising for it.</p>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>The system also never finds out that it was wrong. A refused applicant who would have paid every month produces no data at all. Statisticians call this the <b>selective labels</b> problem: you only see outcomes for the people you said yes to, so your accuracy report skips the mistakes that matter most here.</p></div>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>Eight doors</h3>
+      <p><b>Try</b> making more of the eight services buy their score from one supplier.</p>
+      <p><b>Notice</b> that the total number of wrong refusals hardly moves. Look at who collects them.</p>
+    </figcaption>
+    <div class="sheet" data-ex="doors"></div>
+  </figure>
+  <div class="hang">
+    <p class="term"><dfn>Algorithmic prison</dfn> Bill Davidow's name for being shut out of ordinary life by many automated refusals at once.</p>
+    <div class="prose">
+      <p>One wrong no is an annoying afternoon. The same wrong no at the letting agent, the bank, the insurer, the phone shop and the recruiter is a different thing: it takes away most of a person's room to live. <b>It can happen whether the label is true or false</b>, and nobody decided it should.</p>
+      <p>Compare what each system owes the person in front of it.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col"></th><th scope="col">A criminal court</th><th scope="col">A risk score</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Starting point</th><td>Innocent until proven otherwise</td><td>As risky as the number says</td></tr>
+          <tr><th scope="row">Evidence</th><td>Shown to you, open to challenge</td><td>Often unseen, sometimes unexplained</td></tr>
+          <tr><th scope="row">Way back</th><td>Appeal, and an end to the sentence</td><td>Rarely any, and no end date</td></tr>
+        </tbody></table></div>
+    </div>
+  </div>
+  <div data-full="Three of ten, on why a correct percentage still misjudges individuals">
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>Three of ten</h3>
+      <p><b>Try</b> picking the three who will miss a payment. The model is right about the group.</p>
+      <p><b>Notice</b> how much that helps you with any one of them.</p>
+    </figcaption>
+    <div class="sheet" data-ex="three"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Right on average, wrong about Rosa</h3>
+    <div class="prose">
+      <p>A statistic can be exactly right for a crowd and tell you little about one member of it. "30 percent of people like this miss a payment" also says that <b>seven in ten do not</b>. The score cannot tell you which kind Rosa is. Treat the output as a probability that will sometimes be wrong, and design for the times it is.</p>
+    </div>
+  </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">A fair objection</h3>
+    <div class="prose objection">
+      <p>Caution is not wickedness. A letting agent who lets anyone in will ruin some small landlord. Deciding by hunch makes mistakes as well, and nobody counts those. The useful question is not "algorithm or no algorithm". It is <b>who carries the errors, and what can they do about it?</b></p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="line"></aside>
+  <p class="takeaway">An institution sets the line where its own losses are lowest. The errors land on people who never see the line, and shared scores pile them on the same few.</p>
+  <div class="doorq" data-doorq="line"></div>
+</section>
+
+<section class="room" id="past" aria-labelledby="h-past">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-past" tabindex="-1">A model learns the past, including the parts we regret</h2>
+    <p class="ask">If a computer decides, where does the prejudice get in?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Training data</dfn> Old examples with the answers attached. The program works out rules that reproduce those answers.</p>
+    <div class="prose">
+      <p>In most code you have written, the rule is yours: <code>if (age &gt;= 18)</code>. In machine learning you supply past cases and the answers they got, and <b>the software works out its own rule</b>. You approve the examples. You may never see the rule in a form you can read, and it only says that some things went together in the old cases. <b>It does not say why.</b></p>
+      <p>Here is a small scheme that lends out musical instruments. The town has two banks of a river. Talent is spread equally on both. For twelve years a panel chose who got an instrument, and the panel had opinions about the west bank. You are going to train a model on its decisions, for real, in this page.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>Twelve years of decisions</h3>
+      <p><b>Try</b> removing the "which bank" column. Then remove the other columns one at a time, and compare both groups after each training run.</p>
+      <p><b>Notice</b> which column takes over, and what happens to the "matches the panel" score when the result becomes fair.</p>
+    </figcaption>
+    <div class="sheet" data-ex="bias"></div>
+  </figure>
+  <div class="hang">
+    <p class="term"><dfn>Protected trait</dfn> Something the law in many countries says you may not treat people differently for, such as ethnicity, sex, age, disability or belief.</p>
+    <div class="prose">
+      <h3>Dropping the column does not drop the information</h3>
+      <p>A column that stands in for another is a <b>proxy</b>. They are everywhere once you look. A first name hints at ethnicity and age. A two-year gap in a CV hints at motherhood. In a town where groups live apart, so does anything that gives away a location: the school, the bus stop, the postcode, even the network address a request came from. Remove the obvious column and the model recovers much of it from the rest. It is not being sneaky. It was asked to reproduce the old answers, and this helps.</p>
+      <h3>Copying can come out worse than the original</h3>
+      <p>Leave every column in, set the old panel to "heavily" unfair and compare the two gaps. <b>The model's gap is wider than the panel's.</b> The panel had met the children, so a west-bank child who played beautifully all year could still get through. The model never met anyone. It has one audition mark, from one nervous morning, and to make up for what it does not know it leans harder on the thing it does: which bank. <b>The less a table says about the individual, the more the group decides.</b></p>
+      <p>It does not always happen. With a panel that was only a little unfair, the model comes out slightly milder than its teachers. You find out by measuring.</p>
+      <h3>The metric can point the wrong way</h3>
+      <p>You saw the fairer model score worse on "matches the panel". Of course it did: <b>the panel's decisions are the answer key</b>. If the key is biased, accuracy rewards copying the bias.</p>
+      <h3>It also arrives looking neutral</h3>
+      <p>"The panel preferred east-bank children" starts a row. "The model scored them lower" sounds like arithmetic. The essayist Maciej Cegłowski has compared this to laundering: what went in dirty comes out with clean paperwork.</p>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>This is not only a toy. In 2019 a team led by Ziad Obermeyer studied software used in US hospitals to pick patients for extra care. It predicted future <em>cost</em> as a stand-in for <em>need</em>. Less money had been spent on Black patients who were just as ill, so the software scored them as healthier. Changing what it predicted removed most of the gap. The lesson for a design review: <b>ask what the target column really measures.</b></p></div>
+    </div>
+  </div>
+  <div class="hang" data-full="Three kinds of fair, a calculation showing why definitions of fairness collide">
+    <h3 class="side-head">Three kinds of fair</h3>
+    <div class="prose">
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>Suppose you want to do this properly. You ask for three sensible things, each the same for both groups:</p>
+      <ul>
+        <li>when somebody is flagged "high risk", the flag is right equally often;</li>
+        <li>real cases are caught equally often;</li>
+        <li>innocent people are wrongly flagged equally often.</li>
+      </ul>
+      <p>If the outcome is more common in one group, <b>you cannot have all three</b> unless the predictions are perfect. Alexandra Chouldechova, and separately Kleinberg, Mullainathan and Raghavan, showed results of this kind around 2016. The sliders hold the first two equal. Watch the third.</p></div>
+      <div class="sheet" data-ex="fair"></div>
+      <p>So "is it fair?" has to be followed by "by which definition, and who chose it?" That is a decision for people, made in the open.</p>
+    </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">A fair objection</h3>
+    <div class="prose objection">
+      <p>Would you rather face the panel? It had favourites, tired afternoons and a chair who disliked the west bank without knowing it. You cannot open up a chair, run ten thousand invented children past him and change one detail to see what happens. <b>You can do that to a model.</b> That is the honest case for deciding with data: a check that was never possible before, and a chance for a child the panel would have walked past. It only pays off if somebody runs the check.</p>
+      <p>A model continues the line it was given. <b>No row in the table says "and next year, let's be kinder".</b> Deciding to bend the line is a job for people, who can then use the model to help them do it.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="past"></aside>
+  <p class="takeaway">Unfair history in, unfair rules out, with a neutral-looking number on top. Deleting the sensitive column rarely fixes it, because other columns remember.</p>
+  <div class="doorq" data-doorq="past"></div>
+</section>
+
+<section class="room" id="appeal" aria-labelledby="h-appeal">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-appeal" tabindex="-1">Somebody must be able to say: that was our mistake</h2>
+    <p class="ask">When an automated decision is wrong, who answers for it, and what would they need from your database?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Accountability</dfn> A named person or body has to explain the decision, and put it right if it was wrong.</p>
+    <div class="prose">
+      <p>If a clerk turns you down by mistake, there is a clerk. You can ask why, complain to the manager, and appeal. If a model turns you down, it is easy for everybody involved to point at somebody else: the vendor, the data team, "the system". <b>An algorithm cannot be held to account, so the people who deploy it have to be.</b></p>
+      <p>A drill for your own team: pick one refusal from last spring at random. By lunch, can you say what the model saw, why it said no, and who is allowed to reverse it? A court or a regulator may ask one day. The person refused is asking already.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>The appeal desk</h3>
+      <p><b>Try</b> spending six points on features for a tenant-scoring system, then send three people to the desk.</p>
+      <p><b>Notice</b> the exact step at which each one gets stuck.</p>
+    </figcaption>
+    <div class="sheet" data-ex="appeal"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Recourse is a data model</h3>
+    <div class="prose">
+      <p>Every item on that list is ordinary engineering: a decision log you add to and never edit, a version column, a queue for human review, a way to push corrections to other systems. You can hire a reviewer next year. <b>You cannot go back and store what the model saw today.</b> Without that record, nobody can replay the decision, however good their intentions.</p>
+      <p>And individual appeals only catch individual errors. A person refused once cannot know that people like her are refused twice as often. Only the operator can see that, and only by looking.</p>
+    </div>
+  </div>
+  <figure class="exhibit" data-full="About you, or about people like you, a sorting exercise">
+    <figcaption class="plate">
+      <h3>About you, or about people like you?</h3>
+      <p><b>Try</b> dragging each fact to a side. A pen works nicely. Or tap a fact, then tap a side.</p>
+      <p><b>Notice</b> how few of the inputs are things this person did.</p>
+    </figcaption>
+    <div class="sheet" data-ex="sort"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Whose rows were read?</h3>
+    <div class="prose">
+      <p>Here is the same request, "is Dana a safe tenant?", answered by two queries. The second is a caricature of a predictive model, which weighs hundreds of columns more smoothly. But it reads the same kind of rows.</p>
+      <pre class="code" tabindex="0" aria-label="Two queries about Dana"><code>-- a record of what she did
+SELECT due, paid
+FROM   rent
+WHERE  tenant = 'dana';
+
+-- a guess from who she resembles
+SELECT avg(missed)
+FROM   rent
+WHERE  contract = 'temporary'
+AND    area     = 'QL3'
+AND    tenant  &lt;&gt; 'dana';</code></pre>
+      <p><b>The second query never opens her file.</b> It hands her the average of strangers, which is a stereotype with decimals. A traditional credit file is mostly the first kind. Scores learned from wide data lean towards the second.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col"></th><th scope="col">Her own record</th><th scope="col">People like her</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Can she read it?</th><td>Yes, line by line</td><td>Not usefully. Hundreds of columns are blended into one number</td></tr>
+          <tr><th scope="row">A line is wrong</th><td>Slow and tiresome to fix, but there is a line to point at</td><td>Nobody can say which column tipped it, so there is little to dispute</td></tr>
+          <tr><th scope="row">Every line is right</th><td>Then the answer has a basis</td><td>It can still be wrong about her, because she was put with the wrong people</td></tr>
+        </tbody></table></div>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>Two events worth knowing. In the Netherlands, the tax authority wrongly treated tens of thousands of parents as childcare-benefit fraudsters, partly through risk scoring. The government resigned over it in January 2021. And in December 2023 the EU's Court of Justice ruled, in a case about the German credit agency SCHUFA, that producing a score can itself count as an automated decision when a lender leans heavily on it. "We only supply the number" was not a way out.</p></div>
+    </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">A fair objection</h3>
+    <div class="prose objection">
+      <p>None of this argues for going back to hunches. You do not stop deploying because deploys sometimes break things. You keep logs, you can roll back, and afterwards you ask what happened. <b>A model that decides about people deserves at least what a config change gets.</b> Trusting a number because it is a number is how teams end up without any of that.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="appeal"></aside>
+  <p class="takeaway">Recourse has to be designed in: keep the inputs, give reasons, let a person overturn it, pass corrections on, and watch the pattern across groups.</p>
+  <div class="doorq" data-doorq="appeal"></div>
+</section>
+
+<section class="room" id="loop" aria-labelledby="h-loop">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-loop" tabindex="-1">Predictions change the thing they predict</h2>
+    <p class="ask">How can a reasonable rule make things steadily worse without anybody touching it?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Feedback loop</dfn> The output of a system changes the world, the world becomes its next input, and round it goes. You have met one if clients ever retried a slow service so eagerly that it could not recover.</p>
+    <div class="prose">
+      <p>Predicting that a disk will fail does not make it fail. A prediction about people is acted on, and <b>the action becomes tomorrow's data</b>. Start with a mild case: a feed that learns what you like.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>A feed that agrees with you</h3>
+      <p><b>Try</b> picking what you would really read, six times. Then set some slots aside for surprises and do it again.</p>
+      <p><b>Notice</b> how soon it stops asking.</p>
+    </figcaption>
+    <div class="sheet" data-ex="feed"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Echo chambers</h3>
+    <div class="prose">
+      <p>The feed did nothing malicious. It got better at its job, and its job was to show you more of what you clicked. Six clicks about gardening do no harm. Now fill the slots with news. <b>You see your own side at its best and the other side mostly when it behaves badly</b>, picked out by people who agree with you. A false story that suits your side comes round again; the correction gets fewer clicks, so it stays out of sight. Two neighbours can walk into the same polling station having spent a year reading about different countries. That closed circle is called an echo chamber.</p>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>How much do feeds polarise people? Researchers still disagree. In a large experiment around the 2020 US election, about half of what the typical Facebook user saw came from like-minded sources. Cutting that by roughly a third for three months did not measurably change people's political attitudes. The circle is real. Its size in any one product has to be measured.</p></div>
+      <p>Now a harsher case. Two riders for a delivery app are equally good. One gets a puncture in week four.</p>
+      
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>One bad week</h3>
+      <p><b>Try</b> raising "rating decides shifts" slowly and find the point where the unlucky rider stops recovering.</p>
+      <p><b>Notice</b> that the app is always accurate. Her rating really is lower.</p>
+    </figcaption>
+    <div class="sheet" data-ex="riders"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">A spiral with good manners</h3>
+    <div class="prose">
+      <p>Low rating, worse shifts, later deliveries, lower rating. No step is outrageous, and at every step the number has data behind it. Look for the same shape elsewhere. A household that has slipped behind is offered dearer credit; the interest pushes it further behind; its record then says the price was right. Patrols are sent where past reports are thickest, they report what they find there, and the map gets darker in the same place. <b>Each step can point to evidence, so nobody feels responsible for the direction of travel.</b></p>
+      <p>Loops do not need a victim in the data, or even a plan. The next one has two pieces of software setting fuel prices.</p>
+    </div>
+  </div>
+  <div data-full="Two bots and a price, in which two learning programs settle on high prices without talking">
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>Two bots and a price</h3>
+      <p><b>Try</b> bots that care about future rounds, then bots that care only about this one. After that, make one of them undercut.</p>
+      <p><b>Notice</b> where the price settles, and what the rival does about a cut. No message ever passes between them.</p>
+    </figcaption>
+    <div class="sheet" data-ex="bots"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Nobody shook hands</h3>
+    <div class="prose">
+      <p>This has a real counterpart. Economists studied German petrol stations after pricing software became widely available there. Where two stations had only each other to compete with, margins stayed put if one of them seemed to adopt it and rose if both did. The researchers had to infer who used the software from how prices moved. Their reading: <b>the programs had learned not to compete too hard, which is what a price-fixing cartel arranges in a meeting.</b> Drivers paid the difference.</p>
+      <p>Your bots are a cut-down research model and prove nothing about any real station. They show that the result needs no villain and no message.</p>
+    </div>
+  </div>
+  </div>
+  <figure class="exhibit" data-full="Draw the loop, an exercise in mapping a whole system">
+    <figcaption class="plate">
+      <h3>Draw the loop</h3>
+      <p><b>Try</b> drawing an arrow from each thing to what it affects. Drag from box to box with a pen, finger or mouse, or press one box and then another.</p>
+      <p><b>Notice</b> what closes the circle. It is never only software.</p>
+    </figcaption>
+    <div class="sheet" data-ex="causal"></div>
+  </figure>
+  <div class="hang">
+    <p class="term"><dfn>Systems thinking</dfn> Studying the whole arrangement, people included, instead of one component at a time.</p>
+    <div class="prose">
+      <p>Some loops will surprise you whatever you do. Plenty would have shown up on a whiteboard, had the diagram included <b>the customers, the staff and the rival firm as well as the services you deploy</b>. Add them, then ask two questions:</p>
+      <ul>
+        <li>What happens to somebody who starts slightly behind? Does the system close the gap or widen it?</li>
+        <li>What will people do differently once they know the system is there?</li>
+      </ul>
+      <p>Meaning well does not answer either one. Running the simulation in your head might.</p>
+    </div>
+  </div>
+  <aside class="noted" data-noted="loop"></aside>
+  <p class="takeaway">When a prediction decides what happens next, it helps make itself true. Look for the circle, and check whether it shrinks differences or grows them.</p>
+  <div class="doorq" data-doorq="loop"></div>
+</section>
+
+<section class="room" id="river" aria-labelledby="h-river">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-river" tabindex="-1">Factories stopped using the river as a drain. They had to be made to.</h2>
+    <p class="ask">Whose job is it to fix this: the law's, the industry's, or yours?</p>
+  </header>
+  <div class="hang">
+    <p class="term"><dfn>Tragedy of the commons</dfn> A shared thing gets ruined because each user gains by taking a little more, while the damage is split among everybody.</p>
+    <div class="prose">
+      <p>For a mill owner with a river at the back door, the river was a free drain. The cloth was cheap, the town grew, and in the long run people lived better than their grandparents had. <b>The bill went to whoever lived downstream</b>, and to the children who worked the machines. Neither appeared in the mill's accounts. When rules arrived, owners said each one would finish them. The rules did cost money. The mills kept running, and nobody today campaigns to have the river back the way it was.</p>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>Britain passed a law on conditions for mill apprentices in 1802 and left the checking to local magistrates. It was widely ignored. The Factory Act of 1833 sent paid government inspectors: four, for some thousands of mills. That was thin cover, and it was the first time anybody was paid to turn up.</p></div>
+      <p>Bruce Schneier calls data the pollution of our own age. The likeness is worth testing: like smoke, it comes off ordinary work, it hangs about, and each firm sees only its own small share. You run one of five apps in a small town.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>Five apps, one town</h3>
+      <p><b>Try</b> twelve months of behaving well with no rules. Start over, set an inspection rate and a fine, and compare.</p>
+      <p><b>Notice</b> that a fine of 40 with a 2 percent chance of a visit does less than a fine of 12 that turns up regularly.</p>
+    </figcaption>
+    <div class="sheet" data-ex="commons"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">What the law asks, and how it has gone</h3>
+    <div class="prose">
+      <p>Two GDPR principles do most of the work. <b>Purpose limitation</b>: say what the data is for before you collect it, then stick to that. <b>Data minimisation</b>: collect no more than that purpose needs.</p>
+      <p>Now think of a data lake: one big store where every team drops its raw files, so that questions can be asked later. It is built on the opposite assumption. The value is supposed to come from joining things nobody planned to join. <b>"We'll find a use later" is exactly what purpose limitation rules out.</b></p>
+      <p>How has it gone? The authors' verdict is lukewarm: some effect on online advertising, thin enforcement, and little change in the habits of the wider industry. Your town shows why the middle one matters. <span class="later">Large fines do happen, such as 1.2 billion euros for Meta in 2023, but a rare large fine is the setting that did little in the game.</span></p>
+      <div class="beyond"><p class="beyond-tag">Beyond the chapter</p>
+      <p>Rules for automated decisions are arriving more slowly than planned. The EU's AI Act lists uses such as credit scoring and recruitment as high-risk. A 2026 amendment moved the start of those duties from August 2026 to December 2027. Dates like these shift, so check the current text and ask somebody qualified before relying on them.</p></div>
+      <h3>A fair objection</h3>
+      <p class="objection-in">Firms that live on data call regulation a brake on progress. They would say that, and sometimes they are right. <b>Collecting is a risk. Forbidding collection can be a loss.</b> Which patients does a new virus kill? You can only answer that from a great many medical records, and a rule that kept them apart would have a cost in lives, though nobody could name the dead.</p>
+      <p>Sometimes a better design softens the choice. <span class="later">In 2020 a project called OpenSAFELY answered that question for Covid-19 from the records of 17 million adults in England without shipping the records to the researchers. The researchers sent their code to where the records already were, and got tables back.</span> It does not remove the risk. It shows that "all or nothing" is not the only pair of options.</p>
+    </div>
+  </div>
+  <figure class="exhibit">
+    <figcaption class="plate">
+      <h3>The marker</h3>
+      <p><b>Try</b> preparing this gym log for one purpose: a chart of how busy each gym is at different times. Drag the marker along a line to black it out, or press the name of the line. Some lines can be made coarser instead.</p>
+      <p><b>Notice</b> how many people are still one of a kind after the names have gone.</p>
+    </figcaption>
+    <div class="sheet" data-ex="marker"></div>
+  </figure>
+  <div class="hang">
+    <p class="term"><dfn>Retention</dfn> How long you keep something before it is deleted. If nobody has set it, the answer is "for ever".</p>
+    <div class="prose">
+      <h3>Four tickets, rewritten</h3>
+      <p>A law can set a floor. What people feel day to day comes from habits: whether a team sees a graph to push up, or somebody who should get a say. No law is needed for any of these rewrites. A team can hold itself to them, and people go on trusting it for a reason.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">The ticket you get</th><th scope="col">The ticket you could write</th></tr></thead>
+        <tbody>
+          <tr><td>Raise daily active users by 5 percent.</td><td>Help people finish what they came for. Ask some of them whether we did.</td></tr>
+          <tr><td>Log all events. Retention: none.</td><td>Log these two events. Delete the rows after 30 days.</td></tr>
+          <tr><td>Update the privacy policy.</td><td>Say on the screen, in two sentences, what we do with their clicks.</td></tr>
+          <tr><td>Settings page: phase two.</td><td>The off switch and the delete button ship on the same day as the feature.</td></tr>
+        </tbody></table></div>
+      <p>In the game, trust was the thing everybody drew on and nobody owned. Outside it, the thing being drawn down is each person's say over what is known about them, and it goes in amounts too small to complain about. <b>That is not a law of nature.</b> Each of those tables was designed by a team like yours, and the next one has not been designed yet.</p>
+      <div class="beyond long" data-full="On Monday, seven practical habits for a backend team"><p class="beyond-tag">Beyond the chapter: on Monday</p>
+      <ul>
+        <li><b>Give every table with people in it an owner, a purpose and an end date.</b> Write them in the migration.</li>
+        <li><b>Let the database do the forgetting.</b> A TTL (time to live) on keys, or one partition, a separately stored slice of the table, for each month, dropped whole.</li>
+        <li><b>Follow the copies.</b> Search index, cache, warehouse, message log, backups, the CSV someone downloaded. Deletion has to reach them all.</li>
+        <li><b>Plan for append-only logs.</b> One approach is to encrypt each person's records with their own key and destroy the key. This is called crypto-shredding.</li>
+        <li><b>Round before you store.</b> Hour instead of second, district instead of postcode, counts instead of rows.</li>
+        <li><b>Split your error rates by group</b> before launch and every month after it.</li>
+        <li><b>Read access is a feature.</b> Log who looked at whom.</li>
+      </ul></div>
+    </div>
+  </div>
+  <aside class="noted" data-noted="river"></aside>
+  <p class="takeaway">Rules that are enforced let decent firms stay decent. Meanwhile, collect less, keep it briefly, explain it plainly, and leave people in charge of what is theirs.</p>
+  <div class="doorq" data-doorq="river"></div>
+</section>
+
+<section class="room" id="desk" aria-labelledby="h-desk">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-desk" tabindex="-1">Monday, 9:40. The ticket has your name on it.</h2>
+    <p class="ask">What do you do when nobody in the room is a villain and the deadline is Friday?</p>
+  </header>
+  <div class="hang">
+    <h3 class="side-head">The setting</h3>
+    <div class="prose">
+      <p>You work at Tidewell, which makes shift-planning software for care homes and hotels. Colleagues are decent, the product is useful, and a large customer wants something. Six decisions follow. There is no score. <b>Each choice costs something, and some costs only turn up later.</b> You can step back and choose differently.</p>
+    </div>
+  </div>
+  <figure class="exhibit wide">
+    <figcaption class="plate">
+      <h3>A week at Tidewell</h3>
+      <p><b>Try</b> doing what you would really do, with your real manager in mind.</p>
+      <p><b>Notice</b> which early choices make the last conversation possible.</p>
+    </figcaption>
+    <div class="sheet" data-ex="desk"></div>
+  </figure>
+  <div class="hang">
+    <h3 class="side-head">Things that tend to work</h3>
+    <div class="prose">
+      <ul>
+        <li><b>Ask what decision this feeds.</b> It is hard to resent, and it changes most designs.</li>
+        <li><b>Bring a number and an alternative.</b> "Night staff are flagged twice as often, and here is a version that avoids it" travels further than "I am uncomfortable".</li>
+        <li><b>Make the good version cheap.</b> A reversible pilot is easier to approve than a principle.</li>
+        <li><b>Do not be alone with it.</b> A colleague, a union, the professional code, or the data protection officer, whose job in many firms is to be asked exactly this. Some things should be refused, and refusing goes better in company.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="review-again" id="review-again"></div>
+  <div class="finale">
+    <div class="finale-frame"><div class="frame" id="final-portrait"></div></div>
+    <div class="finale-words" id="final-words"></div>
+  </div>
+  <aside class="noted" data-noted="desk"></aside>
+  <p class="takeaway">Nobody hands you a clean dilemma. You get a ticket, a week and some influence, and what you write down that week decides what can be put right in spring.</p>
+</section>
+
+<section class="room" id="catalogue" aria-labelledby="h-cat">
+  <header class="room-head">
+    <h2 class="wall-title" id="h-cat" tabindex="-1">The catalogue: everything in two minutes</h2>
+    <p class="ask">Come back to this page before a design review or an interview.</p>
+  </header>
+  <div class="cat-grid" id="cat-grid">
+    <article data-c="dots"><h3>Tracking</h3><ul><li>Saving what people enter is a service. Logging what they do can serve someone else.</li><li>Ad-funded means the advertiser is the customer.</li><li>Try the sentence with "surveillance" in place of "data".</li><li>Dull fields combine into intimate facts.</li></ul></article>
+    <article data-c="yes"><h3>Consent</h3><ul><li>Free, specific, informed, unambiguous, and as easy to withdraw as to give.</li><li>Defaults and layout can manufacture a yes.</li><li>Data about members describes non-members.</li><li>Network effects make opting out expensive.</li></ul></article>
+    <article data-c="dial"><h3>Privacy</h3><ul><li>A right to decide who knows what, and not a love of secrecy.</li><li>Collection moves that right to the collector.</li><li>Settings bind other users, seldom the operator.</li><li>True data can still be wrong to show. Build ways out.</li></ul></article>
+    <article data-c="store"><h3>Stored data</h3><ul><li>Useful, and hazardous: breach, insiders, court orders, sale, a different government.</li><li>Behavioural rows go stale fast. The danger stays as long as they do.</li><li>Encryption does not help against anyone who gets your keys.</li><li>What you do not have cannot be taken.</li></ul></article>
+    <article data-c="line"><h3>Prediction</h3><ul><li>Errors fall on the person scored. The institution rarely sees them.</li><li>Lopsided costs push the line towards no.</li><li>Shared scores turn one mistake into many closed doors: the algorithmic prison.</li><li>True of the group does not mean true of her.</li></ul></article>
+    <article data-c="past"><h3>Bias</h3><ul><li>Rules are inferred from old answers. Old unfairness is learned, and can come out stronger.</li><li>A model finds what goes together, not why.</li><li>Proxies such as postcode survive the deletion of the protected column.</li><li>Accuracy against a biased answer key rewards bias.</li><li>Fairness has several definitions that can conflict.</li></ul></article>
+    <article data-c="appeal"><h3>Accountability</h3><ul><li>People answer for decisions. Algorithms cannot.</li><li>Store inputs, model version and reasons. Give a human the power to overturn. Pass corrections on.</li><li>"People like you" is not evidence about you.</li></ul></article>
+    <article data-c="loop"><h3>Feedback loops</h3><ul><li>Acting on a prediction changes the next input.</li><li>Echo chambers, downward spirals, software that learns not to compete.</li><li>Draw the whole system, people included. Does it widen or close gaps?</li></ul></article>
+    <article data-c="river"><h3>Rules and habits</h3><ul><li>Industrial safety took law, enforcement and time.</li><li>Purpose limitation and minimisation, against "collect it all".</li><li>Over-tight rules have costs too, for example in medicine.</li><li>Minimise, purge, explain, leave control with the person.</li></ul></article>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">Eight questions for a design review</h3>
+    <div class="prose"><ol class="review">
+      <li>What decision will this feed, and who can be hurt if it is wrong?</li>
+      <li>Who sees the errors? How would we find out about the ones we refused?</li>
+      <li>What does the target column really measure, and whose past is in it?</li>
+      <li>Can a person get a reason, a human and a correction?</li>
+      <li>Where does our output come back as input?</li>
+      <li>Which fields could we drop, round or count instead?</li>
+      <li>Would people be surprised? Did they have a workable way to say no?</li>
+      <li>When is it deleted, and from how many places?</li>
+    </ol></div>
+  </div>
+  <div class="hang" data-full="The other thirteen chapters, seen from this one">
+    <h3 class="side-head">The rest of the book, with people in it</h3>
+    <div class="prose">
+      <div class="beyond long"><p class="beyond-tag">Beyond the chapter</p>
+      <p>This is the last of fourteen sites. The other thirteen taught you how to make data fast, durable and correct. Each of those skills has a version that concerns the people in the rows.</p></div>
+      <details><summary>Show all thirteen</summary>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">You learned about</th><th scope="col">Which also means</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Trade-offs in architecture</th><td>Copying orders into a store for reports makes a second place that holds people. It needs its own access list and its own end date.</td></tr>
+          <tr><th scope="row">Requirements you can measure</th><td>You already distrust averages of response time. Ask the same of error rates: who is in the worst one percent?</td></tr>
+          <tr><th scope="row">Data models</th><td>A graph makes relationships cheap to query, including those of people who never signed up.</td></tr>
+          <tr><th scope="row">Storage engines</th><td>In a log-structured engine a delete first writes a marker. The old value stays on disk until files are merged.</td></tr>
+          <tr><th scope="row">Encoding</th><td>Dropping a field from the schema does not remove it from files and messages already written.</td></tr>
+          <tr><th scope="row">Replication</th><td>A deletion has to reach every copy, and that includes the phone that has been offline for a month.</td></tr>
+          <tr><th scope="row">Sharding</th><td>Splitting by region can help to keep records in the country whose rules apply to them.</td></tr>
+          <tr><th scope="row">Transactions</th><td>Change a score and record who changed it in one transaction, so that neither exists without the other.</td></tr>
+          <tr><th scope="row">Trouble in distributed systems</th><td>A timeout does not tell you whether a partner deleted its copy. Send it again, and ask for confirmation.</td></tr>
+          <tr><th scope="row">Consistency and consensus</th><td>A withdrawn yes, read from a stale copy, is a yes that was ignored. Decide which reads must be current.</td></tr>
+          <tr><th scope="row">Batch processing</th><td>Derived tables can be rebuilt every night without the person who left. Check that they are.</td></tr>
+          <tr><th scope="row">Stream processing</th><td>A log that only grows remembers by design. Choose retention or per-person keys before the first event.</td></tr>
+          <tr><th scope="row">A philosophy of streaming</th><td>If every view can be rebuilt from one source, deletion has one place to start. It still has to reach the source.</td></tr>
+        </tbody></table></div></details>
+    </div>
+  </div>
+  <div class="hang" data-full="Four interview questions with short answers">
+    <h3 class="side-head">If an interviewer asks</h3>
+    <div class="prose" id="interview">
+      <details><summary>"We removed gender from the features. Is the model fair now?"</summary><p>Not shown yet. Other features may act as proxies. I would compare outcomes and error rates by group, check what the labels measure, and agree on which definition of fairness we are using, since they can conflict.</p></details>
+      <details><summary>"How would you design an automated decision so it can be appealed?"</summary><p>An append-only record with the inputs, model version, output and reason. A reason shown to the person. A review queue staffed by someone with authority to overturn. Corrections published to everyone downstream. Monthly refusal rates by group.</p></details>
+      <details><summary>"A user asks to be deleted. Walk me through it."</summary><p>Find every copy: primary, replicas, search index, caches, warehouse, event log, backups, third parties. Delete or expire each one, or destroy the person's encryption key where logs are immutable. Record that it was done, and state how long backups lag. Some records may have to be kept by law, and I would check which.</p></details>
+      <details><summary>"Why not collect everything now and decide later?"</summary><p>Because the usefulness of old behavioural data drops quickly while the exposure adds up. Breach, legal demands, sale of the company. In the EU it also conflicts with purpose limitation and minimisation. I would start from the question we need answered and collect for that.</p></details>
+    </div>
+  </div>
+  <div class="hang">
+    <h3 class="side-head">Look these up</h3>
+    <div class="prose"><p class="small">Real events and studies mentioned on the walls, for further reading:</p>
+      <ul class="small">
+        <li>ACM Code of Ethics and Professional Conduct (2018)</li>
+        <li>Obermeyer and others, on a US hospital risk algorithm, <cite>Science</cite> (2019)</li>
+        <li>Chouldechova (2017); Kleinberg, Mullainathan and Raghavan (2016), on conflicting definitions of fairness</li>
+        <li>Nyhan and others, on like-minded sources on Facebook, <cite>Nature</cite> (2023)</li>
+        <li>Michalevsky, Boneh and Nakibly, on speech and phone gyroscopes, USENIX Security (2014)</li>
+        <li>Williamson and others, on OpenSAFELY and Covid-19, <cite>Nature</cite> (2020)</li>
+        <li>Maciej Cegłowski, <cite>The Moral Economy of Tech</cite> (2016)</li>
+        <li>Assad, Clark, Ershov and Xu, on pricing software in German petrol stations, <cite>Journal of Political Economy</cite> (2024)</li>
+        <li>de Montjoye and others, on the uniqueness of movement traces, <cite>Scientific Reports</cite> (2013)</li>
+        <li>FTC order against General Motors and OnStar, final January 2026</li>
+        <li>Court of Justice of the EU, case C-634/21, SCHUFA (December 2023)</li>
+        <li>Cathy O'Neil, <cite>Weapons of Math Destruction</cite> (2016); Bruce Schneier, <cite>Data and Goliath</cite> (2015); Donella Meadows, <cite>Thinking in Systems</cite> (2008)</li>
+      </ul></div>
+  </div>
+</section>
+
+</main>
+<div id="docked"></div>
+<footer class="foot">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <p>Tidewell, the letting platform, the river town and every resident in them are invented. Nothing here is legal advice.</p>
+  <p><a href="../13-streaming-philosophy/index.html">Previous: A Philosophy of Streaming Systems</a> &nbsp; <a href="../../index.html">All sites</a></p>
+</footer>
+<dialog id="plan" aria-labelledby="plan-h"></dialog>
+<dialog id="notes" aria-labelledby="notes-h"></dialog>
+<div class="wash" id="wash" aria-hidden="true"></div>
+<script src="js/models.js"></script>
+<script src="js/core.js"></script>
+<script src="js/notebook.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/exhibits-1.js"></script>
+<script src="js/exhibits-2.js"></script>
+<script src="js/exhibits-3.js"></script>
+<script src="js/exhibits-4.js"></script>
+<script src="js/desk.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

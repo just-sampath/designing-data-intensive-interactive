@@ -1,0 +1,60 @@
+(function () {
+  'use strict';
+  const C = window.Comic, L = window.Logic, T = window.Toon, { cap, cast, panel, lab, bonus, check, seg, slider, table, q, qa, on, esc } = C;
+
+  C.story({
+    id: 'tart', title: 'Where did my tart go?', about: 'Replication lag and reading your own writes', ground: 'orange', art: 'ice', min: 6, quick: 5,
+    ask: 'You saved something, refreshed, and it was gone. What happened?', sfx: 'POOF',
+    cast: [{ who: 'mina', mood: 'shock' }, { who: 'moss', mood: 'ok' }],
+    test: ['ryw.a', 'ryw.b', 'letter.ryw'],
+    moral: 'Followers that lag give old answers for a while. Read-your-writes promises that you will see your own changes: read your own things from the leader, or insist on a follower that has got at least as far as your last write.',
+    html: () =>
+      panel({ w: 4, bg: 'leaf', cap: 'Potluck is popular now. For each new sign-up, hundreds of people just look at the list.', cast: [{ who: 'pim', leader: true, mood: 'worry', say: 'Everybody wants to ask me.' }] }) +
+      panel({ w: 8, h: 'Add followers, spread the reads', html: '<p>Most web apps read far more than they write. So send the writes to the leader and share the reads among many followers. Need more read capacity? Add followers. This is <dfn>read scaling</dfn>, and it can also put a copy near each group of users.</p><p>In practice the followers have to be asynchronous. If every one had to confirm every write, a single dead follower would block them all. And the more followers you add, the likelier it is that one of them is down right now.</p><p>So you get plenty of reads, and some of them are a little out of date. Ask the leader and a follower the same question at the same moment, and you may get two answers.</p>' }) +
+      lab({ play: 'ryw', h: 'Direct the strip: the missing tart', t: 'Mina signs up a tart and refreshes. Pull the log entry so that it reaches Moss earlier or later. Pull her refresh too. Then try each fix, and change who is looking.', see: 'Nothing crashed and nothing was lost. One arrow was late. Moving it by a fraction of a second changes the story Mina tells her friends about your app.' }) +
+      panel({ w: 6, bg: 'lemon', h: 'The old news has a name', html: '<p>The delay between a write on the leader and its arrival on a follower is <dfn>replication lag</dfn>.</p><p>If everybody stopped writing, every follower would sooner or later match the leader. That promise is called <dfn>eventual consistency</dfn>. Notice how little it says. It does not say how long “eventually” is, or what you may see in the meantime. Lag is usually under a second, but a system near its limits or a poor network can stretch it to minutes.</p><p>People tend to file this under NoSQL. Look at your own stack before you do. If you have one ordinary PostgreSQL and one read replica, and some of your pages read from the replica, then you are running an eventually consistent system today.</p>' }) +
+      panel({ w: 6, bg: 'ice', h: 'The promise Mina needs', cast: [{ who: 'mina', say: 'I don’t mind missing other people’s news. I mind missing mine.' }], html: '<p><dfn>Read-your-writes</dfn> consistency, also called read-after-write: once you have saved something, you will see it on every reload.</p><p>It says nothing about other people’s changes. Those may still turn up late, and usually nobody minds. What it does is tell people that their input was not thrown away, so they do not enter it twice or call support.</p>' }) +
+      check('ryw.a') +
+      panel({ w: 12, h: 'What do you know when the read arrives?', html: '<p>To keep the promise, somebody must decide which server is safe to ask. The more you know at that moment, the less you have to bother the leader.</p>' + table(['You know', 'So you can', 'Watch out for'], [['How far the log had got when Mina last saved', 'Ask any follower that has reached that position. If none has, wait a moment or try another', 'Her device must send the position along. If you use the time of day in its place, clocks that disagree break the rule'], ['Only that she saved something recently', 'Send her reads to the leader for a while, say a minute, and avoid followers that are further behind than that', 'You have to measure lag, and a minute is a guess'], ['Only whose data it is', 'Nobody else can change Mina’s sign-ups. So “My dishes” asks the leader, or a synchronous follower. The public list asks anyone', 'Useless if everybody can edit everything, because then the leader gets all the reads again'], ['Nothing', 'Ask anyone, and explain missing tarts to your users', 'It is a choice, so make it on purpose']]) + '<p>Whenever the answer is “ask the leader” and the leader lives in another region, that read has to travel there.</p>' }) +
+      bonus({ h: 'Which one to start with', html: '<ul><li><b>Clear ownership,</b> such as settings or drafts: read your own things from the leader. It is one line in the right place.</li><li><b>Everybody edits everything:</b> remember the log position of the last write, if your database or driver can hand it to you.</li><li><b>Neither is easy today:</b> use the leader for a few seconds after a write. Measure your real lag first, then choose the number.</li><li><b>The page that comes right after a save:</b> often you need no second read at all. Show the values that the save itself returned.</li></ul>' }) +
+      panel({ w: 7, bg: 'blush', h: 'Then she opens her laptop', full: 'the same user on two devices', html: '<p>Mina saves on her phone, and then looks for the tart on her laptop. To her it is one app, so she expects to find it. That is <dfn>cross-device</dfn> read-your-writes.</p><p>Two of the fixes in the lab fail here for the same reason: the phone kept the secret. Its note “I last saved at position 88” never reached the laptop. <b>Keep that note on the server, with her account</b>, and all her devices can use it.</p><p>There is a second trap if you run in several regions. Her phone is on the hotel Wi-Fi, and her laptop goes out through her company’s network in another country. They may well land in different regions. If your fix needs the leader, choose one region per user and send all of that user’s devices there.</p>' }) +
+      panel({ w: 5, bg: 'yellow', cap: 'Go back up and switch the reader to her laptop. Which fixes still work?', full: 'the same user on two devices', cast: [{ who: 'mina', mood: 'worry', say: 'My phone says tart. My laptop says no tart.' }] }) +
+      bonus({ h: 'Your database may remember the position for you', html: '<p>PostgreSQL 19 adds <code>WAIT FOR LSN</code>: a session on a follower can pause until it has replayed up to a given position, then read. MongoDB offers <b>causally consistent sessions</b>, which carry a similar marker for you. If your framework lets you “read from a replica”, check whether it also remembers your last write. Many do not.</p>' }) +
+      check('ryw.b')
+  });
+
+  C.play.ryw = function (root) {
+    C.director(root, {
+      label: 'Mina writes to Pim, Pim updates Moss, and somebody reads', T: 10, scale: 0.2, unit: 'seconds',
+      lanes: [{ who: 'mina', name: 'Reader' }, { who: 'pim', leader: true, name: 'Pim, leader' }, { who: 'moss', name: 'Moss' }],
+      events: [{ id: 'w', from: 0, to: 1, s: 0.4, a: 1.7, label: 'tart!' }, { id: 'ok', from: 1, to: 0, s: 1.8, a: 3, label: 'saved' }, { id: 'rep', from: 1, to: 2, s: 1.8, a: 7.6, drag: 'arrive', gap: 0.6, label: 'log entry', lp: 0.6, aria: 'Log entry reaches Moss' }, { id: 'read', from: 0, to: 2, s: 4, a: 5.2, min: 3.1, drag: 'move', kind: 'read', label: 'refresh', lp: 0.3, aria: 'Refresh arrives' }],
+      state: { fix: 'none', dev: 'phone' },
+      controls: (s) => '<div class="ctl"><b>Who is looking</b>' + seg('dev', [['phone', 'Mina, same phone'], ['laptop', 'Mina, her laptop'], ['teo', 'Teo']], s.dev, 'Reader') + '</div><div class="ctl"><b>The fix</b>' + seg('fix', [['none', 'None'], ['own', 'Own sign-ups from the leader'], ['minute', 'Leader for a minute after writing'], ['pos', 'Remember the log position']], s.fix, 'Fix') + '</div>',
+      evaluate: (e, s) => {
+        const arrived = e.rep.a, asked = e.read.a, mine = s.dev !== 'teo', who = mine ? 'mina' : 'teo';
+        const lead = mine && (s.fix === 'own' || (s.fix === 'minute' && s.dev === 'phone')), waits = s.fix === 'pos' && s.dev === 'phone' && asked < arrived;
+        const fresh = lead || waits || asked >= arrived, by = lead ? 'pim' : 'moss';
+        const unaware = !fresh && s.dev === 'laptop' && (s.fix === 'minute' || s.fix === 'pos');
+        const dev = s.dev === 'laptop' ? ' on her laptop' : '';
+        const P = [{ bg: 'leaf', cap: 'Mina signs up.', cast: [{ who: 'mina', say: 'I’ll bring a lemon tart.' }] }, { bg: 'lemon', cap: 'The leader saves it.', cast: [{ who: 'pim', leader: true, mood: 'talk', say: 'Saved!' }] },
+          { bg: 'ice', cap: (mine ? 'Mina looks' + dev + '. ' : 'Teo looks. ') + (lead ? 'Pim answers.' : waits ? 'Moss waits for the entry first.' : 'Moss answers.'), cast: [{ who: by, leader: lead, mood: fresh ? 'talk' : 'ok', say: fresh ? 'One lemon tart.' : 'Nobody has signed up.' }] },
+          fresh ? { bg: 'paper', cap: 'All is well.', cast: [{ who, say: mine ? 'There it is.' : 'Ooh, tart.' }] } : mine ? { bg: 'blush', cap: 'She signs up again. Now there are two.', cast: [{ who, mood: 'shock', say: 'Where did my tart go?' }] } : { bg: 'paper', cap: 'He never knew it existed.', cast: [{ who, say: 'No desserts yet.' }] }];
+        const gap = Math.abs(arrived - asked) * 0.2;
+        const v = fresh ? { tone: 'good', title: lead ? 'The leader always has it.' : waits ? 'She sees it, after a short wait.' : 'The entry got there first.', text: lead ? 'The leader cannot lag behind itself. The price is that Pim carries this read.' : waits ? 'Her phone sent along the position of her last write, and Moss held the answer until she had caught up.' : 'With no fix in play, this is luck. Make the log entry a little later and look again.' }
+          : mine ? { tone: 'bad', title: 'Mina thinks her tart was lost.', text: unaware ? 'This fix depends on something her phone remembers. The laptop knows nothing about it.' : 'She read from Moss ' + gap.toFixed(1) + ' seconds before the entry arrived.' } : { tone: 'meh', title: 'Teo has old news and does not know it.', text: 'Read-your-writes only covers your own writes. For him this is ordinary eventual consistency.' };
+        return { panels: P, verdict: v, key: [fresh, lead, waits, s.dev, s.fix, fresh ? '' : gap.toFixed(1)].join(), route: { read: lead ? 1 : 2 }, segs: [{ lane: 1, t0: 0, t1: e.w.a, k: 'old' }, { lane: 1, t0: e.w.a, t1: 10, k: 'new' }, { lane: 2, t0: 0, t1: arrived, k: 'old' }, { lane: 2, t0: arrived, t1: 10, k: 'new' }] };
+      }
+    });
+  };
+
+  Object.assign(C.bank, {
+    'ryw.a': { c: 'ryw', at: 'lab-ryw', q: 'People cancel a booking, return to “My bookings”, and sometimes still find it there. Two seconds later it is gone. Most likely cause?', o: [
+      ['The write failed at first and was retried in the background', false, 'The booking disappears by itself, so the write worked. The page was read from a copy that had not received it yet.'],
+      ['The page was read from a lagging follower', true, 'Write to the leader, read from a follower too soon. The follower catches up a moment later.'],
+      ['Two leaders disagree', false, 'With two leaders in conflict it would not settle so neatly within seconds. Ordinary lag explains it.']] },
+    'ryw.b': { c: 'ryw', at: 'lab-ryw', q: 'In your wiki, anybody can edit any page. Which fix gives read-your-writes and keeps most reads away from the leader?', o: [
+      ['Send a read to the leader whenever the user would be allowed to edit that page', false, 'Here that means everything, so the leader would serve nearly all the reads again.'],
+      ['Read from a follower that has reached the user’s last write', true, 'Most users wrote nothing recently, so any follower will do. Only fresh writers sometimes wait.'],
+      ['Make all followers synchronous', false, 'Then one unavailable follower stops every edit in the wiki.']] }
+  });
+})();

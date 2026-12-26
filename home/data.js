@@ -1,0 +1,65 @@
+/* The fourteen sites. quick and full are the minutes each site gives on its own start page. */
+window.SV = {
+  sites: [
+    { n: '01', topic: 'Trade-offs in data systems', name: 'Counterweight', world: 'a workshop of hanging mobiles', href: 'chapters/01-trade-offs/index.html', quick: 50, full: 104,
+      can: 'Choose between the main kinds of data system, and say what each choice costs you.' },
+    { n: '02', topic: 'Fast, reliable and scalable', name: 'Long Tail Noodles', world: 'a noodle counter on its opening night', href: 'chapters/02-nonfunctional-requirements/index.html', quick: 55, full: 99,
+      can: 'Turn wishes like “fast” and “reliable” into numbers you can measure and defend.' },
+    { n: '03', topic: 'Data models and query languages', name: 'Six Charts of One Sea', world: 'one group of islands, mapped six ways', href: 'chapters/03-data-models/index.html', quick: 49, full: 111,
+      can: 'Pick a data model for a real problem, and read SQL, Cypher, SPARQL and GraphQL.' },
+    { n: '04', topic: 'Storage and retrieval', name: 'Core Log', world: 'a drill going down through layers of rock', href: 'chapters/04-storage-retrieval/index.html', quick: 48, full: 114,
+      can: 'Picture what a database does on every read and write, and choose indexes to match.' },
+    { n: '05', topic: 'Encoding and evolution', name: 'Sorting Office No. 5', world: 'a post office that packs data into bytes', href: 'chapters/05-encoding-evolution/index.html', quick: 45, full: 105,
+      can: 'Change a schema, an API or a message without breaking older code or older data.' },
+    { n: '06', topic: 'Replication', name: 'Same Page', world: 'a comic you direct, starring three servers', href: 'chapters/06-replication/index.html', quick: 49, full: 122,
+      can: 'Choose how copies of your data stay in step, and explain what users see when they don’t.' },
+    { n: '07', topic: 'Sharding', name: 'Jarworks', world: 'a sweet factory with too few jars', href: 'chapters/07-sharding/index.html', quick: 68, full: 94,
+      can: 'Decide whether to split a database, pick the key, and cope when one part runs hot.' },
+    { n: '08', topic: 'Transactions', name: 'Interleaf Mysteries', world: 'a shelf of pulp whodunits', href: 'chapters/08-transactions/index.html', quick: 56, full: 99,
+      can: 'Spot the race condition in a piece of code, and pick the cheapest fix that stops it.' },
+    { n: '09', topic: 'The trouble with distributed systems', name: 'Perhaps Hall', world: 'an old manor where messages go missing', href: 'chapters/09-distributed-trouble/index.html', quick: 57, full: 100,
+      can: 'Set timeouts, retries and locks that still hold when networks and clocks let you down.' },
+    { n: '10', topic: 'Consistency and consensus', name: 'Hoot Moot', world: 'five forgetful owls trying to agree', href: 'chapters/10-consistency-consensus/index.html', quick: 60, full: 114,
+      can: 'Explain how a group of machines elects a leader and never loses a confirmed write.' },
+    { n: '11', topic: 'Batch processing', name: 'Sorted by Morning', world: 'the night shift in a freight yard', href: 'chapters/11-batch-processing/index.html', quick: 59, full: 103,
+      can: 'Work through more data than one machine can hold, and survive crashes halfway.' },
+    { n: '12', topic: 'Stream processing', name: 'Playhead', world: 'a machine that runs on tape', href: 'chapters/12-stream-processing/index.html', quick: 76, full: 107,
+      can: 'Design an event pipeline: queue or log, which clock, which window, and how it recovers.' },
+    { n: '13', topic: 'A philosophy of streaming systems', name: 'Some Assembly Required', world: 'a database that comes in kit form', href: 'chapters/13-streaming-philosophy/index.html', quick: 37, full: 96,
+      can: 'Feed every index, cache and view from one log, and keep them right through crashes.' },
+    { n: '14', topic: 'Doing the right thing', name: 'You, Approximately', world: 'an exhibition that gets you wrong', href: 'chapters/14-doing-the-right-thing/index.html', quick: 55, full: 75,
+      can: 'See who pays for a system’s mistakes, and design in appeals, consent and deletion dates.' }
+  ],
+  routes: [
+    { id: 'interview', tab: 'I have an interview soon',
+      why: 'This is roughly the order an interviewer pushes in. First the requirements, then the data, then what happens when one machine is not enough.',
+      stops: [
+        ['02', 'Good answers open with numbers: how many requests, how fast, how often it may fail.'],
+        ['03', 'Next comes “which database, and why?” Here you practise choosing one.'],
+        ['06', 'Copies are the usual first step beyond one server, and lag is the usual follow-up question.'],
+        ['07', '“Now make it a hundred times bigger.” The shard key decides whether that works.'],
+        ['08', 'Two users click at once. This is where a tidy diagram meets a harder question.']] },
+    { id: 'falling', tab: 'My service is falling over',
+      why: 'Measure first, stop the damage second, and add machines last. Each stop is a bigger and more expensive fix than the one before.',
+      stops: [
+        ['02', 'Find out what is slow and for whom, and see how retries turn a busy hour into an outage.'],
+        ['09', 'Timeouts and safe retries. This is usually the cheapest repair you can ship this week.'],
+        ['04', 'Make the database you already have do less work, with the right index.'],
+        ['06', 'Still too many reads? Add copies, and learn what goes wrong while they catch up.'],
+        ['07', 'Splitting the data is hard to undo, so it comes last.']] },
+    { id: 'wrong', tab: 'My data comes out wrong',
+      why: 'Start inside one database, where wrong results are easiest to explain, then follow the data out to its copies.',
+      stops: [
+        ['08', 'Lost updates and double bookings inside a single database.'],
+        ['06', 'Users who save something and then see the old version.'],
+        ['12', 'Two systems that drift apart, and events that get counted twice.'],
+        ['13', 'How to put it together so mistakes can be found and repaired.']] },
+    { id: 'pipelines', tab: 'I’m joining a data team',
+      why: 'From one message to a whole platform. Each stop feeds the next.',
+      stops: [
+        ['05', 'What is inside a message, and how its format changes without breaking anyone.'],
+        ['11', 'Jobs over data that sits still. The same ideas return in streams, where they are harder.'],
+        ['12', 'Jobs over data that never stops arriving.'],
+        ['13', 'Batch, streams and databases as one design.']] }
+  ]
+};

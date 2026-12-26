@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sorted by Morning: batch processing, learned in a freight yard</title>
+<meta name="description" content="Learn batch processing by running a freight yard’s night shift: Unix pipelines, external sorting, MapReduce, shuffles, joins, crashes and dataflow engines, all as working models.">
+<meta name="theme-color" content="#08272b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20fill%3D%22%230c3b40%22%2F%3E%3Cpath%20d%3D%22M0%2016h8c7%200%206-9%2012-9h12M8%2016c7%200%206%209%2012%209h12M8%2016h24%22%20fill%3D%22none%22%20stroke%3D%22%23ffc629%22%20stroke-width%3D%224%22%2F%3E%3C%2Fsvg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans:ital,wght@0,400..800;1,400..700&family=Sofia+Sans+Condensed:wght@500..800&family=Sofia+Sans+Extra+Condensed:wght@500..900&family=Sometype+Mono:wght@400..700&display=swap">
+<link rel="stylesheet" href="css/yard.css">
+<link rel="stylesheet" href="css/labs.css">
+<noscript><style>[hidden]{display:block!important}.check,.lab,.onward,.skipnote,.railmap{display:none!important}</style></noscript>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="top-in">
+<a class="mark" href="#/"><svg viewBox="0 0 34 26" aria-hidden="true"><path d="M0 13h9c7 0 6-9 13-9h12M9 13c7 0 6 9 13 9h12M9 13h25" fill="none" stroke="#ffc629" stroke-width="4"/></svg>Sorted by Morning</a>
+<span class="now" id="now"></span>
+<a class="home" href="../../index.html">All chapters</a>
+<button type="button" class="map-btn" data-do="map">Yard map</button>
+</div></header>
+<main id="main">
+<div id="home">
+<section class="hero"><div class="hero-in">
+<h1>Sorted by<br>Morning</h1>
+<div class="hero-say"><p>Trains arrive mixed up and have to leave in order. Computers face the same problem every night with billions of records. Run this freight yard’s night shift and you will understand <b>batch processing</b>.</p><p>You need to have worked on a backend. You do not need any system design.</p><div class="go-on go-top" id="go-top"></div></div>
+<div class="yard" id="yard"></div>
+</div></section>
+<section class="depart" aria-labelledby="dep"><div class="depart-in">
+<div class="pace"><h2 id="dep">Tonight’s tracks</h2>
+<p id="left"></p>
+<fieldset><legend>Choose your pace. You can change it whenever you like.</legend><label><input type="radio" name="pace" value="full" checked><span><b>Full tour</b><span>16 tracks, about 1 hour 43 minutes in all. Every idea.</span></span></label>
+<label><input type="radio" name="pace" value="quick"><span><b>Quick pass</b><span>10 tracks, about 59 minutes. Leaves out storage, scheduling, SQL and DataFrames, workflows, and graphs with machine learning.</span></span></label></fieldset>
+<div class="go-on" id="go-on"></div><div class="returns" id="returns" hidden></div></div>
+<ol class="times"><li><a href="#/why" data-stop="why"><span class="t">22:00</span><span class="n">Why leave work until night?<span class="d">What do you gain by doing a pile of work hours later, when nobody is waiting?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">6 min</span></span></a></li>
+<li><a href="#/pipe" data-stop="pipe"><span class="t">22:30</span><span class="n">Small tools, coupled together<span class="d">How can a few tiny programs answer a question about a huge log file?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">6 min</span></span></a></li>
+<li><a href="#/sort" data-stop="sort"><span class="t">23:00</span><span class="n">When the list won’t fit in memory<span class="d">What do you do when the counting table outgrows the machine?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">6 min</span></span></a></li>
+<li><a href="#/dfs" data-stop="dfs"><span class="t">23:30</span><span class="n">One filesystem, many machines<span class="d">How do you keep one enormous file on computers that keep breaking?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">8 min</span></span></a></li>
+<li><a href="#/objects" data-stop="objects"><span class="t">00:00</span><span class="n">A bucket is not a folder<span class="d">Why can a simple rename leave your results half published?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/sched" data-stop="sched"><span class="t">00:30</span><span class="n">Who gets the engines?<span class="d">More work than machines. Who goes first?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/mr" data-stop="mr"><span class="t">01:00</span><span class="n">Two functions and a sort<span class="d">How little do you need to write to use a thousand machines?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">5 min</span></span></a></li>
+<li><a href="#/shuffle" data-stop="shuffle"><span class="t">01:30</span><span class="n">Over the hump: the shuffle<span class="d">How do records scattered over every machine meet by key?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/faults" data-stop="faults"><span class="t">02:00</span><span class="n">A worker dies at ten past two<span class="d">When a machine vanishes, how much work goes with it?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/dataflow" data-stop="dataflow"><span class="t">02:30</span><span class="n">Stop unloading at every station<span class="d">Why is the same report quicker on Spark than on MapReduce?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">6 min</span></span></a></li>
+<li><a href="#/joins" data-stop="joins"><span class="t">03:00</span><span class="n">Coupling two trains: joins<span class="d">How do two enormous tables find their matching rows?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">6 min</span></span></a></li>
+<li><a href="#/query" data-stop="query"><span class="t">03:30</span><span class="n">Say what you want, not how<span class="d">Why did everybody go back to SQL?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/flows" data-stop="flows"><span class="t">04:00</span><span class="n">Jobs that wait for other jobs<span class="d">Who starts job four when jobs two and three are done?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/graphs" data-stop="graphs"><span class="t">04:30</span><span class="n">Learning and graphs, in rounds<span class="d">What if one pass over the data is never enough?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">6 min</span></span></a></li>
+<li><a href="#/serve" data-stop="serve"><span class="t">05:00</span><span class="n">The handover at dawn<span class="d">How do results reach the live site without hurting it?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">5 min</span></span></a></li>
+<li><a href="#/boss" data-stop="boss"><span class="t">05:30</span><span class="n">Run the whole night<span class="d">Can you get the first train out on time, with every bill right?</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">7 min</span></span></a></li>
+<li><a href="#/sheet" data-stop="sheet"><span class="t">06:00</span><span class="n">The two minute recap<span class="d">Everything on one timetable, for later.</span></span><span class="m"><span class="lamp" aria-hidden="true"></span><span class="state">2 min</span></span></a></li></ol>
+</div></section>
+</div>
+<div class="shell" id="shell" hidden>
+<nav class="railmap" aria-label="Tracks"><ol class="stops"><li><a href="#/why" data-stop="why"><span class="lamp" aria-hidden="true"></span><span>Why leave work until night?<small>22:00</small></span></a></li>
+<li><a href="#/pipe" data-stop="pipe"><span class="lamp" aria-hidden="true"></span><span>Small tools, coupled together<small>22:30</small></span></a></li>
+<li><a href="#/sort" data-stop="sort"><span class="lamp" aria-hidden="true"></span><span>When the list won’t fit in memory<small>23:00</small></span></a></li>
+<li><a href="#/dfs" data-stop="dfs"><span class="lamp" aria-hidden="true"></span><span>One filesystem, many machines<small>23:30</small></span></a></li>
+<li><a href="#/objects" data-stop="objects"><span class="lamp" aria-hidden="true"></span><span>A bucket is not a folder<small>00:00</small></span></a></li>
+<li><a href="#/sched" data-stop="sched"><span class="lamp" aria-hidden="true"></span><span>Who gets the engines?<small>00:30</small></span></a></li>
+<li><a href="#/mr" data-stop="mr"><span class="lamp" aria-hidden="true"></span><span>Two functions and a sort<small>01:00</small></span></a></li>
+<li><a href="#/shuffle" data-stop="shuffle"><span class="lamp" aria-hidden="true"></span><span>Over the hump: the shuffle<small>01:30</small></span></a></li>
+<li><a href="#/faults" data-stop="faults"><span class="lamp" aria-hidden="true"></span><span>A worker dies at ten past two<small>02:00</small></span></a></li>
+<li><a href="#/dataflow" data-stop="dataflow"><span class="lamp" aria-hidden="true"></span><span>Stop unloading at every station<small>02:30</small></span></a></li>
+<li><a href="#/joins" data-stop="joins"><span class="lamp" aria-hidden="true"></span><span>Coupling two trains: joins<small>03:00</small></span></a></li>
+<li><a href="#/query" data-stop="query"><span class="lamp" aria-hidden="true"></span><span>Say what you want, not how<small>03:30</small></span></a></li>
+<li><a href="#/flows" data-stop="flows"><span class="lamp" aria-hidden="true"></span><span>Jobs that wait for other jobs<small>04:00</small></span></a></li>
+<li><a href="#/graphs" data-stop="graphs"><span class="lamp" aria-hidden="true"></span><span>Learning and graphs, in rounds<small>04:30</small></span></a></li>
+<li><a href="#/serve" data-stop="serve"><span class="lamp" aria-hidden="true"></span><span>The handover at dawn<small>05:00</small></span></a></li>
+<li><a href="#/boss" data-stop="boss"><span class="lamp" aria-hidden="true"></span><span>Run the whole night<small>05:30</small></span></a></li>
+<li><a href="#/sheet" data-stop="sheet"><span class="lamp" aria-hidden="true"></span><span>The two minute recap<small>06:00</small></span></a></li></ol></nav>
+<div><section class="track" id="t-why" data-id="why" data-title="Why leave work until night?" data-core="1" data-full="6" data-quick="6" style="--ground:#ffc629;--on:#08272b" hidden>
+<header class="poster g-lamp">
+<div class="poster-art" data-art="why"></div>
+<div class="poster-say"><h2>Why leave work until night?</h2><p class="poster-ask">What do you gain by doing a pile of work hours later, when nobody is waiting?</p></div>
+<div class="ticket"><span><b>22:00</b> about <span class="tm">6</span> minutes</span><span>You will be able to tell online work from batch work and say why a rerun fixes a bug.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">You already run <b>online</b> work: a request comes in, somebody waits, you answer in milliseconds. This site is about the other kind, where nobody is waiting and the pile of data is far too big for one request. Start by breaking some billing code.</p>
+</div>
+<section class="lab " data-lab="rerun" aria-labelledby="lab-rerun">
+<div class="lab-head"><h3 id="lab-rerun">Two ways to keep the same bills</h3><p class="try"><b>Try this.</b> Run two nights. Ship the new code, which has a zero in the wrong place, and run another night. Then roll back and see which side recovers.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The left side changed its totals in place, so rolling back the code left the bad numbers behind. The right side kept every shipment and can work out all the totals again.</p>
+</section>
+<div class="read">
+<h3>Some work has a person waiting, some has a deadline</h3>
+<p><b>Online systems</b> answer requests: web pages, APIs, caches, search boxes. You judge them by response time, and they must be up all the time because someone is on the other end.</p>
+<p><b>Batch jobs</b> chew through a large, fixed pile of data and produce a result at the end: every customer’s bill, a trained model, a table of last month’s delays. What matters is that the night’s work is done by morning, so the figure to watch is <b>throughput</b>: how much gets through per minute. Whether one record took a second or an hour interests nobody.</p>
+<p>Having nobody waiting also makes the work <b>cheaper</b>. You could push a billion rows through your app servers and your transactional database, one request each, but you would be paying for quick replies that nobody needs.</p>
+<div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">Online</th><th scope="col">Batch</th></tr></thead><tbody>
+<tr><th scope="row">Who is waiting</th><td>A person or a service, right now</td><td>Nobody until morning</td></tr>
+<tr><th scope="row">Measured by</th><td>Response time, uptime</td><td>Throughput</td></tr>
+<tr><th scope="row">Input</th><td>One small request</td><td>A whole dataset with a known end (<b>bounded</b>)</td></tr>
+<tr><th scope="row">Writes</th><td>Updates rows in place</td><td>A new output, made from scratch</td></tr>
+</tbody></table></div>
+<aside class="term"><b>Throughput</b> is how much gets done per unit of time. A lorry full of hard drives has terrible response time and superb throughput.</aside>
+<h3>The input is never touched, so mistakes wash out</h3>
+<p>A batch job reads its input and leaves it alone. Everything it writes is <b>derived data</b>: worked out from something else, so it can be thrown away and made again. That one habit pays off on every kind of bad morning.</p>
+<div class="tbl"><table><thead><tr><th scope="col">It is 09:00 and...</th><th scope="col">Edited in place</th><th scope="col">Rebuilt from an untouched input</th></tr></thead><tbody>
+<tr><th scope="row">Somebody asks if tonight’s totals look odd</th><td>You have only tonight’s numbers to go on</td><td>A small checker job reads both outputs, last night’s and tonight’s, and has already held back a jump that is too big</td></tr>
+<tr><th scope="row">They are wrong, and customers can see them</th><td>You search for the damaged rows</td><td>Point readers at last night’s output, which is still there. It takes seconds. Many object stores and table formats build this in and call it <b>time travel</b></td></tr>
+<tr><th scope="row">You found the bug</th><td>Fixing the code stops new damage. The old damage stays</td><td>Fix the code and run again. Bad output is replaced by good</td></tr>
+<tr><th scope="row">The planning team wants the same data for a forecast</th><td>You worry about what their queries do to billing</td><td>They read the same files. Any number of jobs can, because nobody changes them</td></tr>
+</tbody></table></div>
+<p>Being able to recover from your own mistakes, and not only from broken hardware, is called <b>human fault tolerance</b>. It makes a team bolder. If the worst that a new idea can cost is one more run, you try it on Tuesday and don’t hold a meeting about it first.</p>
+<p class="limit"><b>Where our yard stops being like computing:</b> a real wagon leaves when you send it. A record does not. Batch jobs copy, and the input stays on its track.</p>
+</div>
+<section class="check" data-q="why1" aria-label="Quick check"></section>
+<div class="read">
+<h3>What you give up</h3>
+<p>Go back to the yard’s billing run. It reads three years of shipments and takes two hours.</p>
+<ul>
+<li><b>One wrong tonnage costs two hours.</b> The plain approach has no idea which bills one shipment feeds, so correcting a single line means reading all three years again.</li>
+<li><b>Nothing is ready until everything is.</b> With most tools the next job may not start on the first customer’s bill while the last one is still being worked out.</li>
+<li><b>The answer is as old as the last run.</b> That is fine for a monthly bill and useless for a fraud alert.</li>
+</ul>
+<div data-full><h3>Batch has neighbours on both sides</h3>
+<p>If the age of the answer is the problem, there is <b>stream processing</b>. A stream job has no last record. It stays running and handles each event soon after it happens. The next chapter is about that.</p>
+<p>On the other side the line is blurred. An analyst’s query that grinds through a warehouse for forty minutes is batch work in all but name. And many batch jobs exist only to connect systems, copying from the one that takes the orders to the one that draws the charts. That is <b>data integration</b>, and you will meet it again at 04:00.</p></div>
+</div>
+<section class="check" data-q="why2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>A batch job reads a fixed input it never changes and builds its output from scratch. That is why the cure for a bad run is another run.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-pipe" data-id="pipe" data-title="Small tools, coupled together" data-core="1" data-full="6" data-quick="6" style="--ground:#8fd0e8;--on:#08272b" hidden>
+<header class="poster g-sky">
+<div class="poster-art" data-art="pipe"></div>
+<div class="poster-say"><h2>Small tools, coupled together</h2><p class="poster-ask">How can a few tiny programs answer a question about a huge log file?</p></div>
+<div class="ticket"><span><b>22:30</b> about <span class="tm">6</span> minutes</span><span>You will be able to build a counting pipeline and explain why the sort comes first.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">Every gate in the yard writes one line to a log for each wagon it scans. Tonight somebody noticed that a few wagons were scanned twice, and wants to know which. You could write a program. Or you could join up a few tools that have been on every Unix machine for decades.</p>
+<p>Here is one line: <code>22:08 gate1 W535 cars Dresden 46 ok</code>. The spaces split it into seven <b>fields</b>: time, gate, wagon, cargo, destination, tonnes and status.</p>
+</div>
+<section class="lab " data-lab="pipe" aria-labelledby="lab-pipe">
+<div class="lab-head"><h3 id="lab-pipe">Build a train of tools</h3><p class="try"><b>Try this.</b> Pick a job, then tap tools to couple them on. Tap any coupled tool to see what comes out of it. On the first job, try <code>uniq -d</code> without a <code>sort</code> in front.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Each tool does one dull thing. The answer comes from the order you put them in. These steps give the same output as the real commands.</p>
+</section>
+<div class="read">
+<h3>Why the sort has to come first</h3>
+<p><code>uniq</code> only ever compares a line with the one just before it. With <code>-d</code> it prints lines that repeat, with <code>-c</code> it counts them, but either way it remembers one line and one number, even for a file of a billion lines. That is why it is so light. The price is that equal lines must already be neighbours, and putting equal things side by side is precisely what sorting does.</p>
+<p>Leave the sort out and nothing complains. You get a short, tidy, wrong answer, which is the worst kind.</p>
+<p><b>Sort so that equal keys sit together, then make one pass over them.</b> Keep hold of that. Most of this site is the same move on more machines.</p>
+<h3>When the answer looks wrong, look between the wagons</h3>
+<p>Each tool reads text and writes text, so you can cut the train anywhere and see what is passing through. Add <code>| head</code> after any step, look at ten lines, and carry on. You did the same on the board by tapping a tool. Nothing touched the log file, so you can be wrong as often as you like.</p>
+<p>The habit is worth having. <code>awk</code>, <code>grep</code>, <code>sed</code>, <code>sort</code>, <code>uniq</code> and <code>xargs</code> settle many questions about a file in a minute or two. The same kind of question, asked of logs far too big for one machine, is a large part of why the tools later on this line were built.</p>
+</div>
+<section class="check" data-q="pipe1" aria-label="Quick check"></section>
+<div class="read">
+<h3>What the bar between commands does</h3>
+<p>The <code>|</code> is a <b>pipe</b>. It connects one program’s output (stdout) to the next one’s input (stdin). All the programs run at the same time, and nothing is saved to disk in between. The operating system keeps only a small buffer in memory for each pipe.</p>
+</div>
+<section class="lab " data-lab="buffer" aria-labelledby="lab-buffer" data-full>
+<div class="lab-head"><h3 id="lab-buffer">A pipe is a very short siding</h3><p class="try"><b>Try this.</b> Make the reader slower than the writer and watch what the writer does. Then swap them over.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The writer is made to wait when the buffer is full. Nobody told it to slow down, and nothing was lost.</p>
+</section>
+<div class="read" data-full>
+<p>Making a fast producer wait for a slow consumer is called <b>backpressure</b>. It is why a pipeline can chew through a huge file with very little memory: data moves only as fast as the slowest program can take it. On Linux the buffer is 64 KiB unless you change it.</p>
+<aside class="term"><b>Buffer</b> is a small holding area between something that produces and something that consumes, so they do not have to move in step.</aside>
+</div>
+<section class="check" data-q="pipe2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Sort so equal keys are neighbours, then deal with each group in one pass. Small tools joined by pipes can do that to files far bigger than memory.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-sort" data-id="sort" data-title="When the list won’t fit in memory" data-core="1" data-full="6" data-quick="6" style="--ground:#cf3515;--on:#ffffff" hidden>
+<header class="poster g-stop">
+<div class="poster-art" data-art="sort"></div>
+<div class="poster-say"><h2>When the list won’t fit in memory</h2><p class="poster-ask">What do you do when the counting table outgrows the machine?</p></div>
+<div class="ticket"><span><b>23:00</b> about <span class="tm">6</span> minutes</span><span>You will be able to choose between hashing and sorting, and explain an external merge sort.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">You may be thinking: why sort at all? To find wagons seen twice, keep a dictionary of wagon numbers and check each new line against it. You would be right, until the night the dictionary no longer fits.</p>
+</div>
+<section class="lab " data-lab="fit" aria-labelledby="lab-fit">
+<div class="lab-head"><h3 id="lab-fit">Will the dictionary fit?</h3><p class="try"><b>Try this.</b> Move the number of lines up and down, then the number of different keys. Find a job the dictionary can do with ten billion lines, and one it cannot do with a hundred million.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Ten billion lines with a hundred destinations is easy. What fills the memory is the number of <em>different</em> keys, because each gets one entry however often it repeats.</p>
+</section>
+<div class="read">
+<h3>It depends on the keys, not the rows</h3>
+<p>The memory a job must be able to jump around in is its <b>working set</b>. For the dictionary (a <b>hash table</b>), the working set is one entry per distinct key. A million scans for Basel are one entry and one counter. So for page counts, countries or product types, the dictionary is simple and quick, and you should use it.</p>
+<p>If you are counting by wagon number, session ID or email address, there may be nearly as many keys as rows. Now the table outgrows the machine, and hash lookups land all over it, which is the worst possible pattern once it has to live on disk.</p>
+<aside class="term"><b>Working set</b> is the part of the data a job needs within instant reach. If it fits in memory, life is easy.</aside>
+<h3>Sorting only needs the front wagon of each row</h3>
+<p>Sorting copes with any size because it can be done in pieces. Do it once by hand.</p>
+</div>
+<section class="lab " data-lab="merge" aria-labelledby="lab-merge">
+<div class="lab-head"><h3 id="lab-merge">Sort a train that is longer than your siding</h3><p class="try"><b>Try this.</b> Fill the siding, sort it, park it, and repeat. Then join the parked rows by always taking the wagon that comes first in the alphabet. Tap it, or drag it across with a pen or finger.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> While merging you only ever look at the front wagon of each row. It would work the same if each row had a billion wagons.</p>
+</section>
+<div class="read">
+<p>That is an <b>external merge sort</b>. Load as much as fits, sort it in memory, write it out as a sorted <b>run</b>. When everything is in runs, read them all from the front and keep taking the smallest. If there are too many runs to merge in one go, merge some, then merge the results.</p>
+<p>Disks love this. Every run is written start to finish and read start to finish, and that <b>sequential access</b> is far quicker than hopping about. Log-structured databases rely on the same trick when they compact their segment files.</p>
+<p>The <code>sort</code> command does all this for you. When the data outgrows memory it spills runs to temporary files, and it uses several CPU cores. So the little pipeline from the last track can handle a file bigger than your RAM, and the limit becomes how fast the disk can hand over the bytes.</p>
+</div>
+<section class="check" data-q="sort1" aria-label="Quick check"></section>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>How long is that, roughly?</h3><p>A single fast drive reads about 2 GB a second, so one pass over 1 TB takes a little over 8 minutes, and a sort with one merge pass reads or writes the data about three times. Work that sum out before you ask for a cluster. A surprising number of "big data" jobs fit on one machine overnight.</p></div>
+<div class="read">
+<h3>And then one machine is not enough</h3>
+<p>Unix tools run on one computer. When the data no longer fits on its disks, or one computer would not finish by morning, the work has to be split between many. The next tracks build that up piece by piece, and the idea at the centre is still this one: sort in pieces, then merge.</p>
+</div>
+<section class="check" data-q="sort2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>If the distinct keys fit in memory, use a hash table. If they do not, sort: write sorted runs, then merge them by looking only at the fronts.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-dfs" data-id="dfs" data-title="One filesystem, many machines" data-core="0" data-full="8" data-quick="8" style="--ground:#0c3b40;--on:#ffffff;--ground-ui:#ffc629;--on-ui:#08272b" hidden>
+<header class="poster g-night">
+<div class="poster-art" data-art="dfs"></div>
+<div class="poster-say"><h2>One filesystem, many machines</h2><p class="poster-ask">How do you keep one enormous file on computers that keep breaking?</p></div>
+<div class="ticket"><span><b>23:30</b> about <span class="tm">8</span> minutes</span><span>You will be able to explain blocks, metadata, replication and erasure coding.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">Your laptop does three jobs for a pipeline: it stores the files, it decides which program runs next, and it carries data from one program to another. A cluster needs the same three. This track is about the first: one filesystem spread over a crowd of ordinary computers, any of which may die tonight.</p>
+</div>
+<section class="lab " data-lab="blocks" aria-labelledby="lab-blocks">
+<div class="lab-head"><h3 id="lab-blocks">Eight machines, one file. Switch some off</h3><p class="try"><b>Try this.</b> Tap machines to kill them, and see whether the file can still be read. Compare the three ways of storing it. Then let the cluster repair itself.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Three copies and coded storage both survive any two failures. One takes three times the space. The other takes one and a half, but has to read four pieces to rebuild one.</p>
+</section>
+<div class="read">
+<h3>Follow one read from start to finish</h3>
+<p>A <b>distributed filesystem</b> (HDFS is the famous one, with GlusterFS, CephFS and JuiceFS among the others) cuts each file into <b>blocks</b> and spreads them over many machines. Suppose a task wants the third block of tonight’s scans.</p>
+<ol>
+<li><b>It asks where the block is.</b> A <b>metadata service</b> keeps the names, folders, permissions and the list of which block is on which machine. It is the part to worry about when you plan one of these. The blocks can be anywhere, but without the list nobody can find them. HDFS keeps the list on a machine called the NameNode, in memory. Some newer systems keep it in a database that is itself spread over several machines.</li>
+<li><b>It goes straight to a machine that has it.</b> Every storage machine, or <b>data node</b>, runs a small server that hands out blocks over the network. The metadata service is not in the way of the bytes, so it does not become a queue.</li>
+<li><b>With luck, no disk is touched.</b> A block is an ordinary file on the data node, so the operating system there keeps popular ones in memory, in the same <b>page cache</b> that makes a file on your laptop open faster the second time. Some systems, such as JuiceFS, add another cache near the reader.</li>
+</ol>
+<p>The task never cares which product is underneath. It speaks an agreed protocol, and any storage that speaks it too will do. On a laptop the operating system plays that trick for programs, so they open a file the same way on any disk. Across clusters the <b>S3 API</b> has become the usual common language.</p>
+<aside class="term"><b>Metadata</b> is data about the data: which file is made of which blocks, where they are, who may read them.</aside>
+</div>
+<section class="check" data-q="dfs1" aria-label="Quick check"></section>
+<section class="lab " data-lab="blocksize" aria-labelledby="lab-blocksize">
+<div class="lab-head"><h3 id="lab-blocksize">Why the blocks are so big</h3><p class="try"><b>Try this.</b> Store the same data in 4 KB blocks, the usual size on a Linux disk, then in 128 MB blocks, the HDFS default.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Small blocks drown the metadata service and make a spinning disk spend nearly all its time moving to the next one.</p>
+</section>
+<div class="read">
+<p>Fewer, bigger blocks mean less to keep track of and less time spent finding each one. Do the sum for a 1 TB file. In the 4 KB blocks of a laptop disk it is about 268 million blocks to keep track of. In the 4 MB blocks that many object stores use, it is 262,144. In HDFS, with 128 MB, it is 8,192, a list you could scroll through.</p>
+<p>Big blocks do not waste space at the end of a file. A disk can only write whole blocks, so a tiny file still takes up a full 4 KB there. A distributed block is just a file on some machine, so the last one is only as long as it needs to be.</p>
+<h3>Copies or arithmetic</h3>
+<p>Cheap machines fail often, so every block has to exist in more than one place. The simple way is <b>replication</b>, usually three full copies. It has a bonus: a task that needs a block can run on any of the three machines holding it.</p>
+<p>The thrifty way is <b>erasure coding</b>. A scheme such as Reed-Solomon takes, say, four data pieces and computes two parity pieces from them, and any four of the six are enough to get everything back. If you have met RAID, it is that idea, only the disks sit in different computers joined by a normal network.</p>
+<div data-full><h3>No special box</h3>
+<p>Your company may own a storage cabinet that all its servers plug into. If it hands out files it is a NAS, and if it hands out raw blocks it is a SAN. Both are <b>shared-disk</b> storage: the cabinet is built not to fail, and priced to match. A distributed filesystem takes the opposite bet, called <b>shared-nothing</b>. Every machine is ordinary, keeps its own disks and will break one day, and the software plans for that day.</p>
+<p>Some of these systems can be mounted so they look like a normal folder. They do it through <b>FUSE</b>, which lets an ordinary program act as a filesystem, or through <b>NFS</b>, the old network file protocol. NFS is from the 1980s, when there was one server at the other end. Your machine still thinks so today, even when the one address it knows is the front of a whole cluster, as with Amazon’s EFS.</p></div>
+</div>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>A rule of thumb for metadata</h3><p>HDFS operators often budget about 150 bytes of NameNode memory for each file and each block. That is the figure used in the calculator above. It is why "millions of tiny files" is a classic way to upset a cluster, and why jobs often end by merging small files into larger ones.</p></div>
+<section class="check" data-q="dfs2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Cut files into big blocks, spread them over ordinary machines, keep a separate record of what is where, and store enough extra to survive losing some.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-objects" data-id="objects" data-title="A bucket is not a folder" data-core="0" data-full="7" data-quick="7" style="--ground:#9fe0be;--on:#08272b" hidden>
+<header class="poster g-mint">
+<div class="poster-art" data-art="objects"></div>
+<div class="poster-say"><h2>A bucket is not a folder</h2><p class="poster-ask">Why can a simple rename leave your results half published?</p></div>
+<div class="ticket"><span><b>00:00</b> about <span class="tm">7</span> minutes</span><span>You will be able to say what object stores can and cannot do for a batch job.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">You have probably put a file in S3. It looks like a disk with folders, and most batch jobs now read from and write to stores like it. It is not a disk, though, and the difference shows at the worst moment: halfway through a rename.</p>
+</div>
+<section class="lab " data-lab="stores" aria-labelledby="lab-stores">
+<div class="lab-head"><h3 id="lab-stores">The same orders, two kinds of storage</h3><p class="try"><b>Try this.</b> List <code>draft/</code> on both. Then rename <code>draft/</code> to <code>done/</code> with the power cut switched on.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The filesystem moved the folder in one step. The object store had no folder to move, so it copied and deleted each object, and the power cut left the job half done.</p>
+</section>
+<div class="read">
+<h3>A bucket holds keys, and that is all</h3>
+<p>An <b>object store</b> (Amazon S3 is the best known. Azure Blob Storage, OpenStack Swift and Google Cloud Storage are others) gives you <b>buckets</b>, whose names are unique across the whole service, and inside them <b>objects</b>, each with a unique <b>key</b>. In <code>s3://night-yard/draft/late/faro.csv</code> the bucket is <code>night-yard</code> and everything after it is the key. The slashes are only characters.</p>
+<p>You <b>put</b> a whole object and <b>get</b> it back. There is no open file to seek about in or leave half written. To correct one typo in a 5 GB object you send all 5 GB again. Nor can you add a line to the end of a log file, except in a few services that allow it, such as Azure’s append blobs.</p>
+<div class="tbl"><table><thead><tr><th scope="col">You ask for</th><th scope="col">Filesystem</th><th scope="col">Object store</th></tr></thead><tbody>
+<tr><th scope="row">List a folder</th><td>What is directly inside</td><td>Every key starting with that text, however deep</td></tr>
+<tr><th scope="row">An empty folder</th><td>Fine</td><td>Cannot exist. People leave a zero-byte object to stand in for one</td></tr>
+<tr><th scope="row">Rename a file</th><td>One step, all or nothing</td><td>Copy to the new key, then delete the old</td></tr>
+<tr><th scope="row">Rename a folder</th><td>One step</td><td>Copy and delete every object under it</td></tr>
+<tr><th scope="row">Links, file locks</th><td>Usually</td><td>Usually not</td></tr>
+</tbody></table></div>
+<p>This matters for batch because "write to a temporary folder, then rename it" is the old way to publish a finished result in one move. On an object store that move is not one move.</p>
+</div>
+<section class="check" data-q="obj1" aria-label="Quick check"></section>
+<div class="read">
+<h3>Same API, different promises</h3>
+<p>Many products speak the S3 API: Cloudflare R2, Backblaze B2, Tigris, MinIO. Others, such as Ceph and JuiceFS, offer both a filesystem and an object API over the same data, and FUSE drivers will mount a bucket as a folder. Handy, but an API that looks right may still list, rename or show new writes differently from what your job assumes. Test the behaviour you depend on.</p>
+<p>These stores are also not key-value databases. A key-value database is for tiny values and constant quick reads. Object stores and distributed filesystems are built for objects of megabytes or gigabytes, read less often and in long stretches. The gap is narrowing: S3 Express One Zone answers in single-digit milliseconds.</p>
+</div>
+<section class="lab " data-lab="ship" aria-labelledby="lab-ship">
+<div class="lab-head"><h3 id="lab-ship">Move the code or move the data?</h3><p class="try"><b>Try this.</b> Set the network to 1 gigabit a second and give the task a big block. Then upgrade the network.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> On a slow network it pays to send a small program to the machine that holds the data. On a fast one the difference nearly disappears.</p>
+</section>
+<div class="read">
+<p>HDFS lets a task run on a machine that already stores its block, so only the program travels. This is called <b>data locality</b>. Object stores keep storage and computing apart and pull everything across the network. Modern datacentre networks are quick enough that this is usually acceptable, and it buys freedom: you can add processors for one night without adding disks, or keep ten years of data without paying for idle processors.</p>
+</div>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>What the stores have added lately</h3><p>S3 can fake one level of a folder listing if you ask it to stop at each slash, which is what the web console does. Since March 2026 you can also have bucket names that need to be unique only inside your own account and region. S3 gained <b>conditional writes</b> in 2024, so a put can fail if somebody else got there first. In June 2025 S3 Express One Zone got an all-or-nothing rename for single objects, though ordinary buckets still copy and delete. In 2026 AWS began offering a way to mount a bucket as a network folder, and even there a folder rename rewrites every object behind the scenes. Table formats such as Apache Iceberg avoid the question: they write new files freely and publish by swapping one small pointer to the current list of files.</p></div>
+<section class="check" data-q="obj2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>An object store maps keys to whole, unchanging objects. Folders are only a naming habit, so never count on a folder rename happening in one step.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-sched" data-id="sched" data-title="Who gets the engines?" data-core="0" data-full="7" data-quick="7" style="--ground:#ffc629;--on:#08272b" hidden>
+<header class="poster g-lamp">
+<div class="poster-art" data-art="sched"></div>
+<div class="poster-say"><h2>Who gets the engines?</h2><p class="poster-ask">More work than machines. Who goes first?</p></div>
+<div class="ticket"><span><b>00:30</b> about <span class="tm">7</span> minutes</span><span>You will be able to explain orchestrators, and the price of each way of sharing.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">On one computer the kernel decides which process runs on which core. In a cluster that job belongs to an <b>orchestrator</b>, such as Kubernetes or Hadoop YARN. Try doing it yourself. You have twelve engines and more work than they can pull.</p>
+</div>
+<section class="lab " data-lab="sched" aria-labelledby="lab-sched">
+<div class="lab-head"><h3 id="lab-sched">Share out twelve engines</h3><p class="try"><b>Try this.</b> Run each situation under different rules. Find the one that locks up for good, and the one that throws finished work away.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> No rule wins every time. What keeps the engines busy may leave one job waiting for ever, and what helps the urgent job wastes somebody else’s work.</p>
+</section>
+<div class="read">
+<h3>What you hand over when you submit a job</h3>
+<p>A job request is mostly a form: how many <b>tasks</b> to run, how much processor, memory and disk each needs, any special hardware such as a GPU, where the program lives, which data goes in and out, a job identifier and the credentials to use. Then it passes through three pairs of hands.</p>
+<ol>
+<li><b>The scheduler</b> receives the form. It decides which task goes on which machine, and passes the orders on.</li>
+<li><b>The resource manager</b> keeps the board that the scheduler looks at: which machines are up, and how much of each is free. If that board were lost, nobody would know what is running where. So it is kept in a store built to survive crashes, etcd for Kubernetes and ZooKeeper for YARN.</li>
+<li><b>An executor on every machine</b> (kubelet in Kubernetes, NodeManager in YARN) does as it is told. It fetches the program, starts the task, watches it and reports back. Regular <b>heartbeats</b> tell the others it is still alive. It also fences tasks in, on Linux with <b>cgroups</b>, so one greedy task cannot starve its neighbours or read their data.</li>
+</ol>
+<aside class="term"><b>Heartbeat</b> is a small "still here" message sent every few seconds. When several go missing, the machine is treated as dead.</aside>
+</div>
+<section class="lab lab-wide" data-lab="cluster" aria-labelledby="lab-cluster">
+<div class="lab-head"><h3 id="lab-cluster">Watch the parts talk, then pull a cable</h3><p class="try"><b>Try this.</b> Submit a job and pull the cable of a busy machine. Then ask for GPUs, and see where the tasks may go.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The manager never sees a machine die. It only stops hearing from it, and after a few missing beats it has to guess. Until then the tasks are lost and nobody knows.</p>
+</section>
+<div class="read">
+<p data-full>Some applications have rules the central scheduler cannot know, such as "take a backup before you move this database to another machine". They bring a small scheduler that works alongside the central one: YARN calls it an ApplicationMaster, Kubernetes an <b>operator</b>.</p>
+</div>
+<section class="check" data-q="sched1" aria-label="Quick check"></section>
+<div class="read">
+<h3>Being fair and being busy pull against each other</h3>
+<p>Some jobs need all their tasks running at once, for instance machines that train one model together. Starting them all or none is <b>gang scheduling</b>, and it has two ways to go wrong. If the scheduler holds engines aside until enough are free, those engines stand idle, and two jobs that each hold half can block one another for good. That is a <b>deadlock</b>. If it holds nothing, small jobs keep slipping into every gap and the big one never starts. That is <b>starvation</b>.</p>
+<p>You can also <b>preempt</b>: kill running tasks to make room for something more important. The urgent job is happy, and the killed tasks start again from nothing. Nor can the scheduler see ahead. It must decide whether to give everything away now or keep some back for a job that may never turn up.</p>
+<h3>Nobody computes the best answer</h3>
+<p>Finding the ideal plan is <b>NP-hard</b>, meaning the time needed explodes as jobs are added. Real schedulers use rules of thumb that are quick and good enough.</p>
+<ul data-full>
+<li><b>First in, first out.</b> Simple. One huge job holds up everyone behind it.</li>
+<li><b>Priority queues.</b> Important work goes first.</li>
+<li><b>Capacity or quotas.</b> Each team is promised a share.</li>
+<li><b>Dominant resource fairness.</b> Look at whichever resource each job uses most of, compared with what the cluster has, and even those shares out. A memory-hungry job and a processor-hungry job can then be compared.</li>
+<li><b>Bin packing.</b> Fit tasks tightly on to machines, like parcels in a van, so few are left half empty.</li>
+</ul>
+</div>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>Gangs on Kubernetes</h3><p>Kubernetes places pods one at a time by design. Teams that train models on it usually add Volcano or Kueue to get all-or-nothing starts. A built-in version has been growing slowly: it appeared as an early test in Kubernetes 1.35, at the end of 2025, and reached beta in 1.37, in August 2026, still switched off by default. Check what your version turns on before you count on it.</p></div>
+<section class="check" data-q="sched2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>A scheduler trades fairness against keeping machines busy, using rules of thumb. Holding resources risks idleness and deadlock, not holding them risks starvation, and preempting wastes work.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-mr" data-id="mr" data-title="Two functions and a sort" data-core="1" data-full="5" data-quick="5" style="--ground:#cbb8f5;--on:#08272b" hidden>
+<header class="poster g-lilac">
+<div class="poster-art" data-art="mr"></div>
+<div class="poster-say"><h2>Two functions and a sort</h2><p class="poster-ask">How little do you need to write to use a thousand machines?</p></div>
+<div class="ticket"><span><b>01:00</b> about <span class="tm">5</span> minutes</span><span>You will be able to write a mapper and a reducer, and say why they must be pure.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">In 2004 Google described a way to write programs for thousands of machines while hardly mentioning the machines. You write two small functions. The framework does everything between them. It is called <b>MapReduce</b>, and you have already done it by hand.</p>
+</div>
+<section class="lab " data-lab="mr" aria-labelledby="lab-mr">
+<div class="lab-head"><h3 id="lab-mr">Write a cluster job in two choices</h3><p class="try"><b>Try this.</b> Choose a mapper and a reducer to answer each question on the job sheet. Then break the rules: pick the mapper that keeps a counter, and rerun one task.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The mapper never sees more than one record. The reducer never sees more than one key. Everything that makes the job work on many machines comes from those two limits.</p>
+</section>
+<div class="read">
+<h3>Who does what</h3>
+<p>You write the two outer columns. The framework owns the middle, and it is the middle that is hard.</p>
+<div class="tbl stack"><table role="table"><thead><tr><th scope="col"></th><th scope="col">Your mapper</th><th scope="col">The framework</th><th scope="col">Your reducer</th></tr></thead><tbody>
+<tr role="row"><th scope="row" role="rowheader">Is given</th><td role="cell" data-h="Your mapper">One record</td><td role="cell" data-h="The framework">Every pair from every mapper</td><td role="cell" data-h="Your reducer">One key, and an iterator over all its values</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Hands on</th><td role="cell" data-h="Your mapper">Key-value pairs: none, one or many</td><td role="cell" data-h="The framework">The same pairs, sorted by key</td><td role="cell" data-h="Your reducer">Whatever you want in the result</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Remembers</th><td role="cell" data-h="Your mapper">Nothing from one record to the next</td><td role="cell" data-h="The framework">Nothing you need to manage</td><td role="cell" data-h="Your reducer">Only the key it is working on</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Runs</th><td role="cell" data-h="Your mapper">Once per record, on as many machines as you like</td><td role="cell" data-h="The framework">Always, whether you ask or not</td><td role="cell" data-h="Your reducer">Once per key, with different keys on different machines</td></tr>
+</tbody></table></div>
+<p>Before all that, a <b>parser</b> cuts the input into records. A record may be a line of text, a row in <b>Avro</b>, or a row put back together from <b>Parquet</b>, which stores data column by column. After it all, the results go back to shared storage.</p>
+<p>You have already driven one of these. In the held cargo job, <code>grep</code> and <code>awk</code> looked at one line at a time, as a mapper does. <code>sort</code> did the framework’s part. <code>uniq -c</code> had one kind of cargo in hand at any moment, as a reducer does.</p>
+<p><b>One job, one sort.</b> The sort in the middle uses the mapper’s key and nothing else. So a list of cargoes with the most often held at the top takes a <b>second job</b>, which reads the first one’s counts and uses the count as its key.</p>
+</div>
+<section class="check" data-q="mr1" aria-label="Quick check"></section>
+<div class="read">
+<h3>Why the functions must be forgetful</h3>
+<p>You have probably used <code>map</code> and <code>reduce</code> on a list in JavaScript or Python. The names here come from the same place, <b>functional programming</b>, and so does the house rule: a function may not touch shared state. In a cluster that rule is worth money. If a mapper’s output depends only on the record it was given, the framework may run a thousand mappers at once, in any order. If a machine dies, it can make the same call again elsewhere and get the same answer.</p>
+<p>A mapper that keeps a running counter, reads the clock or calls an API gives that up. Run it twice and you get two answers.</p>
+<aside class="term"><b>Pure function</b> means the same input always gives the same output, and nothing else in the world changes.</aside>
+<div data-full><h3>If it is retired, why learn it?</h3>
+<p>Google itself has moved on, and few people write new MapReduce jobs. Two complaints finished it. The raw version gives you nothing but those two functions, so even a join is yours to build. And each job must write all its output to files before the next may begin.</p>
+<p>It is still worth an evening, because its descendants make sense as answers to those complaints. Hadoop copied it, databases such as CouchDB and MongoDB borrowed it, and Spark, Flink and the cloud warehouses still split, map, shuffle and reduce underneath.</p>
+<p>Even in its youth, database researchers complained that parallel databases had been doing cleverer things for years. What MapReduce brought was scale on cheap, unreliable machines, with freedom to run any code over any file.</p></div>
+</div>
+<section class="check" data-q="mr2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Map pulls a key out of each record, the framework sorts by key, reduce handles one key at a time. Keep both functions pure and any piece can be rerun anywhere.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-shuffle" data-id="shuffle" data-title="Over the hump: the shuffle" data-core="1" data-full="7" data-quick="6" style="--ground:#0c3b40;--on:#ffffff;--ground-ui:#ffc629;--on-ui:#08272b" hidden>
+<header class="poster g-night">
+<div class="poster-art" data-art="shuffle"></div>
+<div class="poster-say"><h2>Over the hump: the shuffle</h2><p class="poster-ask">How do records scattered over every machine meet by key?</p></div>
+<div class="ticket"><span><b>01:30</b> about <span class="tm">7</span> minutes</span><span>You will be able to walk through a shuffle step by step, from map file to merged output.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">This is the heart of it. The records for Basel are scattered over every machine, and one machine must end up with all of them. The step that brings them together is the <b>shuffle</b>. It is often the most expensive part of a batch job, so it is worth seeing slowly.</p>
+<p>First, the plan of the track. Every map task writes one file for each reducer. Your job is to connect them.</p>
+</div>
+<section class="lab " data-lab="lay" aria-labelledby="lab-lay">
+<div class="lab-head"><h3 id="lab-lay">Lay the tracks</h3><p class="try"><b>Try this.</b> Draw a line from each map file to the reducer that should fetch it. A pen is nice for this. With a keyboard, press a file and then a reducer.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Every map task sends something to every reducer. With 3 map tasks and 2 reducers that is 6 tracks. With 1,000 of each it is a million, which is why this step hurts.</p>
+</section>
+<section class="lab lab-wide" data-lab="hump" aria-labelledby="lab-hump">
+<div class="lab-head"><h3 id="lab-hump">Send eighteen wagons over the hump</h3><p class="try"><b>Try this.</b> Go through the steps one at a time. Then change the number of reducers, highlight one key and follow it, or give the yard one very popular destination.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> A key’s letter decides its reducer, and no map task has to ask another. All the wagons for one key arrive at the same reducer, side by side.</p>
+</section>
+<div class="read">
+<h3>Five questions about what you just watched</h3>
+<p><b>Who decides how many tasks there are?</b> The data does, on the map side. A big dataset is kept as many files, or <b>shards</b>, in one folder or under one key prefix, and each shard gets a map task. The number of <b>reduce tasks</b> is a setting, and it is yours to choose.</p>
+<p><b>How do two machines that never talk agree where Basel goes?</b> They do the same sum. A <b>hash</b> of the key, divided by the number of reducers, leaves a remainder, and that is the reducer. Every map task gets the same answer for Basel, so there is nothing to discuss.</p>
+<p><b>Where do records wait to be collected?</b> On the map machine’s own disk, in one file per reducer. Each file is sorted before it is finished, with the method you did by hand: fill the memory, sort, park, merge. Reducers come and copy their files over the network once the map task is done.</p>
+<p><b>Why can a reducer handle more than its memory holds?</b> Its files arrive already sorted, one from each map task. It merges them from the fronts, and calls your function each time the key changes. Basel’s records reach it one after another, wherever they came from.</p>
+<p><b>What is left at the end?</b> One output file per reduce task, on shared storage. Together they are a dataset in shards, which is just what the next job wants to start from.</p>
+<aside class="term"><b>Hash</b> is a function that turns a key into a number, always the same number for the same key. Ours is the first letter’s place in the alphabet. Real ones scramble every byte.</aside>
+<p><b>Watch the word.</b> If you have trained a model, you have shuffled the examples to put them in random order. This shuffle has the same name and does the opposite. Nothing about it is random, and in MapReduce each reducer reads its keys in sorted order.</p>
+<p class="limit"><b>Where the yard differs:</b> a real hump sorts wagons on to the right track, but not in order along it. The MapReduce shuffle does both. And real wagons leave the map side, while records are copied, so a failed reducer can fetch them again.</p>
+</div>
+<section class="check" data-q="shuf1" aria-label="Quick check"></section>
+<div class="read" data-full>
+<h3>Everything leans on it</h3>
+<p>Grouping, joining, counting distinct values, sorting a huge table: all of them come down to getting equal keys on to the same machine. Spark, Flink, Daft, Google’s Dataflow and BigQuery each have their own shuffle. The newer ones are cleverer. BigQuery, for example, keeps shuffled data in memory where it can and hands it to a separate shuffle service. That makes it faster, and because the service keeps copies, losing a worker does not lose the data.</p>
+</div>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>Two things you will meet in week one</h3><p><b>Skew.</b> Hashing spreads <em>keys</em> evenly, not records. If a quarter of all rows share one key, one reducer gets a quarter of the work and everyone waits for it. Try the popular destination in the yard above. Cures include splitting the hot key into several and adding the parts up afterwards. Spark can split oversized join partitions by itself.</p><p><b>Combiners.</b> If you only want a sum, each map task can add up its own values first and send one number per key instead of thousands. This works for sums, counts and maximums. It does not work for a plain average, unless you send the sum and the count.</p></div>
+<section class="check" data-q="shuf2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Each mapper splits its output by hash of the key and sorts it. Each reducer fetches its slice from every mapper and merges. Same key, same reducer, side by side.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-faults" data-id="faults" data-title="A worker dies at ten past two" data-core="1" data-full="7" data-quick="6" style="--ground:#cf3515;--on:#ffffff" hidden>
+<header class="poster g-stop">
+<div class="poster-art" data-art="faults"></div>
+<div class="poster-say"><h2>A worker dies at ten past two</h2><p class="poster-ask">When a machine vanishes, how much work goes with it?</p></div>
+<div class="ticket"><span><b>02:00</b> about <span class="tm">7</span> minutes</span><span>You will be able to compare restart, saving, lineage and checkpoints, and judge spot machines.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">Give a job four thousand tasks and three hours and something will go wrong before it finishes. Usually it is not even a fault: the cluster took a machine back for somebody more important. So the question is not how to avoid losing a worker. It is how much work goes with it.</p>
+</div>
+<section class="lab lab-wide" data-lab="crash" aria-labelledby="lab-crash">
+<div class="lab-head"><h3 id="lab-crash">Pull the plug on a worker</h3><p class="try"><b>Try this.</b> Tap a worker’s row at any moment to crash it there. Then switch between the four recovery plans and compare finishing times, with no crash, an early one and a late one.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Before any crash the cheapest plan is the one that saves nothing. The later the crash, the worse that looks.</p>
+</section>
+<div class="read">
+<h3>Rerun the task, not the job</h3>
+<p>Batch has an easy life here. The input is still there and the output is made from scratch, so the system can delete whatever a dead task left behind and run it again on another machine. Nobody outside ever sees the mess.</p>
+<p>Restarting a whole job because one task died would be a shocking waste, and some simple systems do exactly that. MapReduce and its successors keep parallel tasks <b>independent</b>, so one can be repeated without disturbing the rest.</p>
+<h3>The hard part is what lies between the stages</h3>
+<p>Say stage two is half done and a machine dies with some of stage one’s output on it. Is that output gone? It depends on what the engine did with it at the time.</p>
+<div class="tbl stack"><table role="table"><thead><tr><th scope="col"></th><th scope="col">Save it (MapReduce)</th><th scope="col">Know how to remake it (Spark)</th><th scope="col">Take snapshots (Flink)</th></tr></thead><tbody>
+<tr role="row"><th scope="row" role="rowheader">Between stages</th><td role="cell" data-h="Save it (MapReduce)">Every job’s output goes to shared storage, copies and all. The next job waits until it is complete</td><td role="cell" data-h="Know how to remake it (Spark)">It stays with the workers, in memory or on their own disks. The engine notes the steps that made it, its <b>lineage</b></td><td role="cell" data-h="Take snapshots (Flink)">It stays with the workers. Every so often the state of all tasks is saved together: a <b>checkpoint</b></td></tr>
+<tr role="row"><th scope="row" role="rowheader">After a crash</th><td role="cell" data-h="Save it (MapReduce)">Read the saved copy</td><td role="cell" data-h="Know how to remake it (Spark)">Run the noted steps again, for the lost pieces only</td><td role="cell" data-h="Take snapshots (Flink)">Everybody goes back to the last checkpoint</td></tr>
+<tr role="row"><th scope="row" role="rowheader">You pay</th><td role="cell" data-h="Save it (MapReduce)">On every run, crash or not</td><td role="cell" data-h="Know how to remake it (Spark)">Only when something is lost, and more if the recipe is long</td><td role="cell" data-h="Take snapshots (Flink)">A little all the time, and a little more after a crash</td></tr>
+</tbody></table></div>
+<p>MapReduce is thriftier <em>inside</em> a job. A map task leaves its files on its own machine only. If that machine dies before the reducers have collected them, the map task is run again.</p>
+<aside class="term"><b>Lineage</b> is the list of steps that produced a piece of data, kept so the piece can be computed again.</aside>
+</div>
+<section class="check" data-q="fault1" aria-label="Quick check"></section>
+<section class="lab " data-lab="spot" aria-labelledby="lab-spot">
+<div class="lab-head"><h3 id="lab-spot">Is the cheap machine really cheap?</h3><p class="try"><b>Try this.</b> Set how often machines are taken back, then make your tasks longer. Find the point where the discount turns into a loss.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Short tasks lose little when they are killed. Long tasks can be killed over and over, and you pay for every attempt.</p>
+</section>
+<div class="read">
+<p>A cloud provider always has machines that nobody has rented, and an empty machine earns nothing. So it lets them go cheaply with one string attached: when a full-price customer turns up, you are out. Amazon gives two minutes’ warning, others about thirty seconds. The name to look for is <b>spot instances</b>. Your own company’s cluster may have the same deal under the name of low-priority jobs.</p>
+<p>Batch suits them well, because nobody is waiting for any one task and a lost one is simply rerun. The cluster gains too, since idle machines get used. The price is that you will lose tasks this way more often than to broken hardware.</p>
+</div>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>Two clauses in small print</h3><p><b>Flink changes its plan for batch.</b> Snapshots suit streams, which never end. When Flink runs a job in its batch mode it takes no checkpoints. It goes back to the last stage whose results still exist, much as Spark does.</p><p><b>Remaking a piece assumes it comes out the same.</b> If a step uses a random number or the current time, the second version may not match the first, and other tasks may already have used the first. Keep steps repeatable, or save the output of the one that is not.</p><h3>Numbers for planning</h3><p>AWS describes spot savings of up to 90% and gives a two minute warning. Keep tasks to a few minutes, spread over several machine types, and keep the one process that coordinates the job on a normal machine.</p></div>
+<section class="check" data-q="fault2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Keep tasks small and independent so losing one costs little. For in-between data, choose between saving it all, keeping the recipe, and taking snapshots.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-dataflow" data-id="dataflow" data-title="Stop unloading at every station" data-core="1" data-full="6" data-quick="6" style="--ground:#8fd0e8;--on:#08272b" hidden>
+<header class="poster g-sky">
+<div class="poster-art" data-art="dataflow"></div>
+<div class="poster-say"><h2>Stop unloading at every station</h2><p class="poster-ask">Why is the same report quicker on Spark than on MapReduce?</p></div>
+<div class="ticket"><span><b>02:30</b> about <span class="tm">6</span> minutes</span><span>You will be able to spot where a shuffle is needed and explain what dataflow engines save.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">A real report needs several steps in a row. With MapReduce, each step or two is its own job, and between jobs everything is unloaded on to shared storage and loaded again. Newer engines look at the entire route first. Before you see what they save, find out where the unloading is truly needed.</p>
+</div>
+<section class="lab " data-lab="plan" aria-labelledby="lab-plan">
+<div class="lab-head"><h3 id="lab-plan">Where does the train have to be re-sorted?</h3><p class="try"><b>Try this.</b> Between each pair of steps, decide: can the next step carry on with the records where they are, or do they have to be shuffled by a new key?</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Only two of the five gaps need a shuffle. Everything else can run as one task, passing records from hand to hand.</p>
+</section>
+<div class="read">
+<p>Steps that look at one record at a time, such as filtering or changing a field, do not care which machine a record is on. Only a step that needs all the records for some key forces a shuffle. A <b>dataflow engine</b> such as Spark or Flink takes the whole workflow as one job, sees where those places are, and plans around them. The ideas go back to research systems named Dryad and Nephele.</p>
+<p>You still write functions that handle a record at a time, but you also get ready-made <b>operators</b> such as join, group, filter and count, and you can put them in any order. There is no fixed march of map, reduce, map, reduce.</p>
+</div>
+<section class="lab lab-wide" data-lab="race" aria-labelledby="lab-race">
+<div class="lab-head"><h3 id="lab-race">Two engines, one report</h3><p class="try"><b>Try this.</b> Start with every saving switched off, which behaves like chained MapReduce jobs. Turn them on one at a time and guess which matters most.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> No single trick explains the difference. They all come from the engine knowing the whole route in advance.</p>
+</section>
+<div class="read">
+<h3>Six savings, one cause</h3>
+<p>Every saving comes from the engine seeing the route before the first wagon moves. It can use that knowledge in three ways.</p>
+<p><b>It moves records less.</b> Steps that leave the data split as it was are <b>fused</b> into one task, so a record is handed from function to function and never copied. If two tasks do have to pass data on, the scheduler tries to put both on one machine and let them share memory. And what lies between two steps <b>stays in memory or on a local disk</b>. MapReduce did that only for a mapper’s own files. Here shared storage, with its several copies, is for the end of the job.</p>
+<p><b>It waits less.</b> A step <b>starts on the first records it gets</b> and does not sit until the whole stage before it is done. (A sort still has to see everything before it can give out the first record.) The <b>workers are reused</b> as well, where MapReduce started a fresh Java process for every task.</p>
+<p><b>It sorts less.</b> MapReduce sorts between every map and reduce, whether anyone wants it or not. A dataflow engine sorts where a step needs it and nowhere else.</p>
+<p>The answers are the same as a chain of MapReduce jobs would give. They usually just come much sooner.</p>
+</div>
+<section class="check" data-q="flow1" aria-label="Quick check"></section>
+<div class="read" data-full>
+<h3>What it costs</h3>
+<p>Fewer saves mean more to redo when something breaks, which is the lineage and checkpoint story from the last track. And an engine that keeps data in memory needs careful sizing: too little memory and it spills to disk, slowly.</p>
+</div>
+<section class="check" data-q="flow2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Dataflow engines run the whole workflow as one job. They shuffle only when a step needs a new key, and keep everything else moving in memory.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-joins" data-id="joins" data-title="Coupling two trains: joins" data-core="1" data-full="6" data-quick="6" style="--ground:#9fe0be;--on:#08272b" hidden>
+<header class="poster g-mint">
+<div class="poster-art" data-art="joins"></div>
+<div class="poster-say"><h2>Coupling two trains: joins</h2><p class="poster-ask">How do two enormous tables find their matching rows?</p></div>
+<div class="ticket"><span><b>03:00</b> about <span class="tm">6</span> minutes</span><span>You will be able to explain a sort-merge join and say when to copy a table around.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">You know <code>JOIN</code> from SQL. Here is a harder version. One table is every wagon scan this year, on hundreds of machines. The other is the price each customer agreed per tonne. To write a bill, each scan has to meet the right price. How do they find each other?</p>
+<p>The first table is a list of things that happened: a <b>fact table</b>. The second describes somebody mentioned in it: a <b>dimension table</b>. Most analytics is one huge fact table joined to a few smaller dimensions.</p>
+<p>You already hold the answer. Give both tables the customer as the key and let the shuffle do its work. Then a reducer sees everything about customer C2 in one place.</p>
+</div>
+<section class="lab " data-lab="step" aria-labelledby="lab-step">
+<div class="lab-head"><h3 id="lab-step">Be the reducer</h3><p class="try"><b>Try this.</b> You write the bills. Step through the sorted rows, then turn off "contract first" and watch what has to be held in memory.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> With the contract first, you hold one contract and one running total, however many scans the customer has.</p>
+</section>
+<div class="read">
+<h3>The <span style="white-space:nowrap">sort-merge</span> join</h3>
+<p>What you just did has a name. Each table has its own mapper, and both use the customer as the key. One hands on tonnes, the other a price. The shuffle sends equal customers to the same reducer in sorted order, and the reducer <b>merges</b> the two streams as it reads. Hence <b>sort-merge join</b>.</p>
+<p>The switch on the board was a <b>secondary sort</b>. You tell the framework how to order rows <em>within</em> a key, here the contract first and then the scans by time. Without it the join still works, but a busy customer’s scans pile up in memory until the price arrives.</p>
+<p>Notice what is missing: nobody asked the customer database anything. The rows came to the reducer by themselves, in bulk, and that is why this copes with billions of them.</p>
+<h3>Does the next question use the same key?</h3>
+<p>The bills came free. A total per customer needs all the rows of one customer together, and the join had already done that. So the same pass could add them up.</p>
+<p>Now ask for tonnes per <em>destination</em>. Cadiz appears in the scans of a thousand customers, spread over every reducer. Equal keys are apart again, so there has to be a second shuffle with the destination as its key. <b>Joining and grouping are the same act:</b> bring equal keys together, then make one pass. What costs money is changing the key.</p>
+</div>
+<section class="check" data-q="join1" aria-label="Quick check"></section>
+<div class="extra"><p class="extra-tag">Extra service: goes beyond the chapter</p>
+<h3>If one side is small, do not shuffle at all</h3>
+<p>Suppose all the contracts fit in 50 MB. Then copy that table to every worker, load it into a hash table there, and let the scans stay put. This is a <b>broadcast hash join</b>, and it moves almost nothing. It fails when the small table is not small: every worker has to hold all of it in memory.</p>
+<p>In between is the <b>partitioned hash join</b>: shuffle both tables by key but skip the sort, and have each worker build a hash table for its slice of the smaller one.</p>
+<p>Spark broadcasts a table by itself when it believes the table is under 10 MB, a default you can change. When a join is slow without a good reason, check whether its size guess was wrong.</p></div>
+<section class="lab lab-wide" data-lab="joinplan" aria-labelledby="lab-joinplan" data-full>
+<div class="lab-head"><h3 id="lab-joinplan">Choose the join</h3><p class="try"><b>Try this.</b> Make the smaller table bigger until the broadcast join runs out of memory. Then add one huge customer and see who suffers.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The winner depends on the size of the smaller table and the memory in each worker. This is the choice a query optimiser makes for you.</p>
+</section>
+<section class="check" data-q="join2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>To join two big tables, shuffle both by the join key so matches land together, then merge. If one is small enough for memory, copy it everywhere and skip the shuffle.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-query" data-id="query" data-title="Say what you want, not how" data-core="0" data-full="7" data-quick="7" style="--ground:#ff9a5c;--on:#08272b" hidden>
+<header class="poster g-clay">
+<div class="poster-art" data-art="query"></div>
+<div class="poster-say"><h2>Say what you want, not how</h2><p class="poster-ask">Why did everybody go back to SQL?</p></div>
+<div class="ticket"><span><b>03:30</b> about <span class="tm">7</span> minutes</span><span>You will be able to explain optimisers, lazy DataFrames, and warehouse against engine.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">Nobody wants to write a join by hand in two hundred lines of Java. Once the clusters themselves worked, the slow part was the person at the keyboard, and most of those people already knew SQL. Going back to it turned out to be better for the machines as well.</p>
+</div>
+<section class="lab " data-lab="optimise" aria-labelledby="lab-optimise">
+<div class="lab-head"><h3 id="lab-optimise">Plan the query yourself, then ask the optimiser</h3><p class="try"><b>Try this.</b> Ask for all scans of tank wagons owned by Norwegian customers. Choose the order of the joins and when to filter. Get the count of rows handled as low as you can.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The answer is the same in every plan. Only the work changes. Because you say what you want and not how, the engine is free to pick.</p>
+</section>
+<div class="read">
+<h3>Say what, and let the engine choose how</h3>
+<p>A SQL query is a description of a result. The engine parses it into a tree, considers different ways to carry it out, and turns the best into tasks for the cluster. A <b>cost-based optimiser</b>, found in Hive, Trino, Spark and Flink, uses facts about the tables, such as how many rows and how many distinct values, to choose the join method and the join order that keep in-between results small.</p>
+<p>SQL is also short, and quick to try. Analysts, product managers and finance teams can ask a question, look, and ask a better one. That is a long way from compiling a job.</p>
+<div data-full>
+<p><b>Other ways to say what you want.</b> A long SQL query is read from the inside out, which not everybody enjoys. Pig, an early Hadoop language, let you write one step per line instead, and DataFrames, below, have the same appeal. Other shapes of data have languages too. If you have ever piped an API reply through <code>jq</code>, you have used one for JSON. For networks of things there are graph languages such as Gremlin.</p>
+</div>
+</div>
+<section class="check" data-q="query1" aria-label="Quick check"></section>
+<div class="read">
+<h3>DataFrames: the same thing in your own language</h3>
+<p>If you have used Pandas or R, you know <b>DataFrames</b>: a table as an object, with methods for filtering, joining and grouping. Spark, Flink and Daft offer the same style over a whole cluster. It looks familiar and behaves differently in ways that surprise people.</p>
+<div class="tbl"><table><thead><tr><th scope="col"></th><th scope="col">Pandas on a laptop</th><th scope="col">Spark DataFrame</th></tr></thead><tbody>
+<tr><th scope="row">When does it run?</th><td><b>Eagerly.</b> Each call does its work at once</td><td><b>Lazily.</b> Calls build a plan. It is optimised and run when you ask for a result</td></tr>
+<tr><th scope="row">Row order</th><td>Rows have an order and an index</td><td>Usually neither. "The first row" means nothing unless you sort</td></tr>
+<tr><th scope="row">Size limit</th><td>One machine’s memory</td><td>The cluster</td></tr>
+</tbody></table></div>
+</div>
+<section class="lab " data-lab="lazy" aria-labelledby="lab-lazy">
+<div class="lab-head"><h3 id="lab-lazy">One script, two libraries</h3><p class="try"><b>Try this.</b> Run the script line by line on the laptop, then on the cluster. On the cluster, run the last line a second time and compare the rows.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> The laptop works at every line. The cluster does nothing until you ask for a result, and then it does less. It also makes no promise about which rows come first.</p>
+</section>
+<div class="read">
+<p>Laziness pays. The eager library joined every scan and then threw most of them away. The lazy one saw the filter coming and applied it before the join, which is what you did in the planner above.</p>
+<p>It also catches people out. A mistake in line two may only show up as an error at the last line. And if you ask for two results, the whole plan can run twice, unless you tell the engine to keep the part they share.</p>
+<p data-full>Daft can run small steps on your own computer and big ones on servers. A shared column layout in memory, <b>Apache Arrow</b>, lets both sides work on the same data without converting it.</p>
+</div>
+<div class="read" data-full>
+<h3>Warehouse or batch engine? Often either</h3>
+<p>You will hear these as two camps: a <b>data warehouse</b> for SQL over tidy tables, and a <b>batch framework</b> for any code over any file. That was true once. Today Spark runs SQL over column files such as Parquet, and BigQuery and Snowflake run in the cloud, shuffle and recover like a batch engine, and offer DataFrames of their own (BigQuery DataFrames, Snowpark). Airflow and its relatives will start jobs on both. So ask about the job, not the camp.</p>
+<div class="tbl"><table><thead><tr><th scope="col">The job</th><th scope="col">Likely home</th><th scope="col">Because</th></tr></thead><tbody>
+<tr><th scope="row">Nightly sales by region, for finance</th><td>Warehouse</td><td>It is plain SQL, and finance can read it and change it</td></tr>
+<tr><th scope="row">Ranking pages by who links to whom</th><td>Batch engine</td><td>It loops until the numbers settle, and SQL is bad at loops</td></tr>
+<tr><th scope="row">Making captions for ten million photos</th><td>Batch engine</td><td>Images, sound and custom models do not fit in tidy columns</td></tr>
+<tr><th scope="row">A rule that must look at each row by itself</th><td>Batch engine, or a special warehouse API</td><td>Warehouses store by column, so putting whole rows back together one at a time is slow</td></tr>
+<tr><th scope="row">Reshaping 400 TB every week</th><td>Price both</td><td>For very big jobs a warehouse usually costs more than running Spark or Flink</td></tr>
+<tr><th scope="row">Anything, at a company of twelve people</th><td>The one you already have</td><td>A second system is a second thing to look after</td></tr>
+</tbody></table></div>
+</div>
+<section class="check" data-q="query2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Describe the result in SQL or a DataFrame and let the optimiser choose join order and method. Distributed DataFrames are lazy and unordered, unlike the ones on your laptop.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-flows" data-id="flows" data-title="Jobs that wait for other jobs" data-core="0" data-full="7" data-quick="7" style="--ground:#ffc629;--on:#08272b" hidden>
+<header class="poster g-lamp">
+<div class="poster-art" data-art="flows"></div>
+<div class="poster-say"><h2>Jobs that wait for other jobs</h2><p class="poster-ask">Who starts job four when jobs two and three are done?</p></div>
+<div class="ticket"><span><b>04:00</b> about <span class="tm">7</span> minutes</span><span>You will be able to describe workflows, ETL and lakehouse analytics.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">One job is rarely the whole story. Scans have to be cleaned before anything can use them. Bills need clean scans and tonight’s orders. The dashboard needs the bills. Now one of them fails at four in the morning.</p>
+</div>
+<section class="lab lab-wide" data-lab="dag" aria-labelledby="lab-dag">
+<div class="lab-head"><h3 id="lab-dag">Seven jobs, and one goes wrong</h3><p class="try"><b>Try this.</b> Give a job a passing hiccup, then a broken input, and run the night. Fix the cause and rerun only what needs it.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> A hiccup is cured by a retry and nobody is woken up. A broken input fails every time, and only the jobs downstream of it are held back.</p>
+</section>
+<div class="read">
+<h3>A workflow is a graph of jobs</h3>
+<p>Jobs whose outputs feed other jobs form a <b>workflow</b>, also called a <b>DAG</b>: a directed acyclic graph, meaning the arrows have a direction and never loop. Seven is small. Fifty to a hundred jobs in one is quite normal.</p>
+<p><b>Why cut the work into pieces at all?</b> Look at "Clean scans" on the board. It ends by writing a complete dataset to storage and stopping. That makes it a platform where others can board.</p>
+<p>Billing gets on there and so does the delay report. They belong to different teams, start when it suits them, and never have to talk to the people who clean scans. Billing runs on Spark, and the delay report could just as well be SQL in a warehouse, since both can read files. If billing breaks, nobody has to clean the scans again. And a cut is a good place to rearrange: the cleaning job can leave its output already split by customer if the biggest reader wants it that way.</p>
+<p>A pipe could not do this. It connects programs that run at the same moment, and keeps nothing. The price of a platform is that everything is written out and read back, so inside one team’s own chain of steps a dataflow engine still wins.</p>
+<p>The scheduler inside Spark or YARN looks after one job at a time. A <b>workflow scheduler</b> such as Airflow, Dagster or Prefect looks after the graph: it waits until every input is complete, starts the job, retries it, marks it as failed if it keeps failing, and shows you what is stuck. They also come with ready-made connectors for places such as MySQL, PostgreSQL, Snowflake and Spark. These replaced older Hadoop-only tools such as Oozie and Azkaban.</p>
+<p data-full><b>Two meanings of one word.</b> "Workflow engines" such as Temporal offer <b>durable execution</b>: they carry a series of service calls through to the end, even across crashes, with little data in each: charge the card, book the courier. Here a workflow is a set of large data jobs, which normally do not call outside services at all.</p>
+</div>
+<section class="check" data-q="dag1" aria-label="Quick check"></section>
+<div class="read">
+<h3>What people haul at night</h3>
+<p>Batch fits wherever there is a lot of data and an answer a few hours old is fine. A shop works out what to reorder before the lorries leave. A video service refreshes what it will suggest tomorrow. A finance team checks that every payment in its books also shows up at the bank, and that the warehouse holds what the stock list says. That is <b>reconciliation</b>. Banking itself still leans on it: transfers between American banks mostly travel in batches.</p>
+<p>The most common load of all is <b>ETL</b>: extract data from the live database, transform it, load it into a warehouse. (Load first and transform inside the warehouse, and people call it <b>ELT</b>.) Follow one supplier’s file through a night when it goes wrong.</p>
+<ul>
+<li><b>02:00.</b> The transform step runs. It checks one row at a time, so the file is cut into pieces and a hundred machines take a piece each. Work that splits so easily is called <b>embarrassingly parallel</b>.</li>
+<li><b>02:04.</b> It fails. The scheduler tries again, in case it was a hiccup, and it fails again. The job goes red on the graph. Now you know which step is in trouble and that everything after it is waiting.</li>
+<li><b>08:30.</b> You open the file that broke. The supplier has begun to send weights as <code>41,5</code>, with a decimal comma. The evidence is still there because nothing overwrote it.</li>
+<li><b>08:50.</b> You teach the code to read commas and press rerun. There is nothing to undo first.</li>
+</ul>
+<div data-full><p><b>Who gets that call at 08:30?</b> It used to be one central data team, for every pipeline in the company, and everyone else queued for them. Better tools let the team that makes the data publish it too. Three terms you will hear for keeping order. A <b>data contract</b> is a written promise about a dataset, "weights are in tonnes, with a decimal point", so the comma above would have been somebody’s broken promise. <b>Data mesh</b> has each team own its data like a product. <b>Data fabric</b> ties it together with shared metadata and tooling.</p>
+<h3>Analytics</h3>
+<p>Your job has left 400 files in a bucket. How does that become something an analyst can <code>SELECT</code> from? Two lists are missing. One says which of the 400 files belong to the table right now, and that is a <b>table format</b> such as Apache Iceberg. The other says which tables there are and what they are called, and that is a <b>catalog</b>. With both in place any engine that knows them can query the bucket, Trino or DuckDB for example. The whole arrangement is a <b>data lakehouse</b>. Two habits of use:</p>
+<ul>
+<li><b>Pre-aggregation.</b> A scheduled job adds things up in advance into small tables (you will hear <b>cubes</b> and <b>data marts</b>), and dashboards read those, sometimes from a fast store such as Druid or Pinot.</li>
+<li><b>Ad hoc queries.</b> Somebody asks a new question and waits for the answer, then asks another. Here response time matters again, even though it is a batch engine doing the work. Tools like Tableau, Power BI, Looker and Superset connect this way.</li>
+</ul></div>
+</div>
+<section class="check" data-q="dag2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Jobs hand each other finished datasets. A workflow scheduler starts each job when its inputs are complete, retries hiccups, and holds back only what depends on a failure.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-graphs" data-id="graphs" data-title="Learning and graphs, in rounds" data-core="0" data-full="6" data-quick="6" style="--ground:#cbb8f5;--on:#08272b" hidden>
+<header class="poster g-lilac">
+<div class="poster-art" data-art="graphs"></div>
+<div class="poster-say"><h2>Learning and graphs, in rounds</h2><p class="poster-ask">What if one pass over the data is never enough?</p></div>
+<div class="ticket"><span><b>04:30</b> about <span class="tm">6</span> minutes</span><span>You will be able to explain supersteps, and where batch fits in machine learning.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">Some questions cannot be answered in one pass. How many hops is it from here to every other station? You only learn about the third ring once the second is settled. The same pattern turns up in recommendations, ranking and web search.</p>
+</div>
+<section class="lab " data-lab="bsp" aria-labelledby="lab-bsp">
+<div class="lab-head"><h3 id="lab-bsp">Pass it on, one round at a time</h3><p class="try"><b>Try this.</b> Pick a starting station and step through the rounds. Then cut a track and start again.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> In each round a station uses only what arrived in the last one. When nobody has anything new to say, it is finished.</p>
+</section>
+<div class="read">
+<h3>Everyone works, everyone waits, everyone talks</h3>
+<p>That way of working is the <b>bulk synchronous parallel</b> model. In each round, a <b>superstep</b>, every vertex handles the messages it was sent, updates its own value and sends messages along its edges. Then all of them stop at a barrier until everybody is done. It ends when no messages are left, or when the values stop changing much, as in PageRank.</p>
+<p>In effect each round is a join: every vertex is matched with its neighbours to pass something on. You will also hear it called the <b>Pregel model</b>. Pregel was Google’s own version, named after the river in an old puzzle about crossing seven bridges, which is where graph theory began. If you use Spark, its GraphX library has the same thing. You could try to write the loop in SQL, but not twice.</p>
+</div>
+<section class="check" data-q="graph1" aria-label="Quick check"></section>
+<div class="read">
+<h3>Machine learning runs on batch</h3>
+<p>Suppose the yard wants to know on Sunday which of next week’s wagons will be late. That takes three batch jobs.</p>
+<p>The first turns two years of scans into numbers a model can use, such as "times held in the last 30 days". A cargo name has to become a number too. This is <b>feature engineering</b>. The second is <b>training</b>: examples go in, and a file of model weights comes out. (<b>Fine-tuning</b> has the same shape, but starts from a model somebody has already trained.) The third runs the finished model over every wagon booked for next week and writes down a guess for each. That is <b>batch inference</b>, and it is also how you check a model against test data it has not seen.</p>
+<p data-full>Such work often starts in a <b>notebook</b>, a page of small code cells that you run one at a time, as in Jupyter. A cell that looks like one line may start a batch job on fifty machines, so look at what it costs before you run it again. Once the experiment works it moves into a proper job. For ordinary models Spark’s own library will do. When GPUs are involved, tools such as Ray or Kubeflow share them out and restart what fails.</p>
+<p>Large language models need enormous amounts of clean text, and cleaning it is a chain of batch steps. Here it is on eight tiny pages.</p>
+</div>
+<section class="lab " data-lab="prep" aria-labelledby="lab-prep">
+<div class="lab-head"><h3 id="lab-prep">Clean eight web pages for a language model</h3><p class="try"><b>Try this.</b> Switch the steps on and off. Leave the markup in and see what happens to the duplicate check.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Order matters. Two copies of a sentence wrapped in different tags do not look like copies until the tags are gone.</p>
+</section>
+<div class="read">
+<p>The last step is <b>tokenising</b>, cutting text into the small pieces a model reads. Those are then turned into <b>embeddings</b>, lists of numbers that stand for each piece. Extracting, filtering and tokenising can each handle a page alone. Finding duplicates across billions of pages needs equal pages brought together, so that one is a shuffle.</p>
+</div>
+<section class="check" data-q="graph2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Graph algorithms run in rounds of work, wait and message. Machine learning uses batch at every stage: preparing data, training, and scoring in bulk.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-serve" data-id="serve" data-title="The handover at dawn" data-core="1" data-full="5" data-quick="5" style="--ground:#ff9a5c;--on:#08272b" hidden>
+<header class="poster g-clay">
+<div class="poster-art" data-art="serve"></div>
+<div class="poster-say"><h2>The handover at dawn</h2><p class="poster-ask">How do results reach the live site without hurting it?</p></div>
+<div class="ticket"><span><b>05:00</b> about <span class="tm">5</span> minutes</span><span>You will be able to deliver batch output safely and all at once.</span><button type="button" class="btn" data-do="test">I know this, test me</button></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">The job is done. Recommendations for every customer sit in an object store, where no web page can read them quickly. They have to get into the database behind the live site. The obvious way is a loop that inserts rows. Try it.</p>
+</div>
+<section class="lab lab-wide" data-lab="handover" aria-labelledby="lab-handover">
+<div class="lab-head"><h3 id="lab-handover">Deliver 120,000 rows to a busy database</h3><p class="try"><b>Try this.</b> Write directly with twelve workers. Then crash a worker and look for repeated rows. Then try the other two routes and find one where customers notice nothing.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Look at three things: how slow the site gets, whether half-finished data is ever visible, and what a crash leaves behind.</p>
+</section>
+<div class="read">
+<h3>Why the obvious way goes wrong</h3>
+<p>Inside its own storage a batch job makes a clean promise. Either the whole result appears or none of it does, and nobody can tell from it which tasks had to be run again. <b>The moment a task writes into somebody else’s database, that promise is gone.</b> Rows are visible as soon as they land, and a retried task sends its rows again.</p>
+<p>It is also a bad deal for everybody. The job crawls, because a network request per row is thousands of times slower than how it normally moves data, and sending small groups only softens that. Meanwhile the database is hit by every task at once, and the people waiting for a web page pay for it.</p>
+</div>
+<section class="check" data-q="serve1" aria-label="Quick check"></section>
+<div class="read">
+<h3>Two better routes</h3>
+<p><b>Through a stream.</b> The job writes to a Kafka topic, a log that others read from. The database then helps itself, at a speed it can stand while customers are using it. Reading from Kafka is built into many of them, from Elasticsearch to ClickHouse, so there may be no code to write.</p>
+<p><b>As finished files.</b> The job builds the database’s own files itself. Shipping them over is an ordinary file copy, and no query is any slower for it. Then the store is told to use the new set, and if that turns out badly it can be told to go back. Look for “bulk load” or “ingest” in your database’s manual. RocksDB can take in ready-made files like this, and TiDB has a tool for it called Lightning.</p>
+<div class="tbl stack"><table role="table"><thead><tr><th scope="col"></th><th scope="col">Insert each row</th><th scope="col">Stream</th><th scope="col">Finished files</th></tr></thead><tbody>
+<tr role="row"><th scope="row" role="rowheader">Who sets the pace?</th><td role="cell" data-h="Insert each row">The job, and customers suffer</td><td role="cell" data-h="Stream">The reader. The stream holds what it has not taken yet</td><td role="cell" data-h="Finished files">Nobody. Copying files hardly disturbs the store</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Can customers see half?</th><td role="cell" data-h="Insert each row">Yes</td><td role="cell" data-h="Stream">Yes, unless readers hide new rows until a <b>finished marker</b> arrives</td><td role="cell" data-h="Finished files">No. The switch is one move</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Can a retry leave repeats?</th><td role="cell" data-h="Insert each row">Yes, unless each row has a key</td><td role="cell" data-h="Stream">Yes, unless each row has a key</td><td role="cell" data-h="Finished files">No. Unfinished files are thrown away</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Several systems want the result</th><td role="cell" data-h="Insert each row">Write it several times</td><td role="cell" data-h="Stream">Each reads the same stream</td><td role="cell" data-h="Finished files">Build files for each kind of store</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Does the batch side need a way into production?</th><td role="cell" data-h="Insert each row">Yes, straight to the database</td><td role="cell" data-h="Stream">No. Both sides reach only the stream, as in a <b>DMZ</b>, a zone between two networks</td><td role="cell" data-h="Finished files">Only to drop off files</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Good at</th><td role="cell" data-h="Insert each row">Small jobs</td><td role="cell" data-h="Stream">Steady updates, many readers</td><td role="cell" data-h="Finished files">First loads and full nightly replacements</td></tr>
+<tr role="row"><th scope="row" role="rowheader">Bad at</th><td role="cell" data-h="Insert each row">Everything above</td><td role="cell" data-h="Stream">All or nothing, without help</td><td role="cell" data-h="Finished files">A few changed rows, since you rebuild the lot</td></tr>
+</tbody></table></div>
+<p>The marker does the job that <code>COMMIT</code> does in a database: rows that have arrived stay invisible until the job says it is done. Streams also like long writes in order, which is how a batch job writes anyway.</p>
+<p>You need not choose for ever. Venice, for example, takes a full swap now and then, and row updates in between.</p>
+</div>
+<div class="extra" data-full><p class="extra-tag">Extra service: goes beyond the chapter</p><h3>If you must write directly</h3><p>Sometimes a small job and a simple database are all you have. Then use an upsert with a key that is the same on every attempt, so a retry overwrites its own rows and does not add new ones. Limit how many tasks write at once. Write into a new table, and switch a view or a version number to it at the end.</p></div>
+<section class="check" data-q="serve2" aria-label="Quick check"></section>
+<aside class="take"><h3>Take this with you</h3><p>Do not loop inserts into production from a batch job. Go through a stream with a finished marker, or build the files and swap them in with one move.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-boss" data-id="boss" data-title="Run the whole night" data-core="1" data-full="7" data-quick="7" style="--ground:#0c3b40;--on:#ffffff;--ground-ui:#ffc629;--on-ui:#08272b" hidden>
+<header class="poster g-night">
+<div class="poster-art" data-art="boss"></div>
+<div class="poster-say"><h2>Run the whole night</h2><p class="poster-ask">Can you get the first train out on time, with every bill right?</p></div>
+<div class="ticket"><span><b>05:30</b> about <span class="tm">7</span> minutes</span><span>You will be able to design a batch system and defend each choice.</span></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="read">
+<p class="lede">It is 22:00. The first train leaves at 06:00, and by then every customer must have a correct bill on the live site. Some things will go wrong on the way. Read the brief, make six decisions, and run the night. Then take the same plan to a different night and see what breaks.</p>
+</div>
+<section class="lab lab-wide" data-lab="night" aria-labelledby="lab-night">
+<div class="lab-head"><h3 id="lab-night">The night plan</h3><p class="try"><b>Try this.</b> Win the first night. Then change the brief and find which of your choices no longer hold. When you have won all three, make the worst choices on purpose.</p></div>
+<div class="stage"></div>
+<p class="notice"><b>What to notice.</b> Being late, being wrong and being expensive are three different failures. No single plan wins all three nights, because the facts decide.</p>
+</section>
+<div class="read">
+<h3>How to talk about it in an interview</h3>
+<p>Batch questions often sound like this: "Every night we need X for all users. How?" A strong answer walks the yard in order.</p>
+<ol>
+<li><b>Is batch right?</b> Say how stale the result may be. If the answer is seconds, it is the wrong tool.</li>
+<li><b>Input.</b> Where it lives, how large it is, and that you will not change it.</li>
+<li><b>Size it.</b> Terabytes divided by gigabytes per second. It may fit on one machine.</li>
+<li><b>Keys.</b> What you group or join by, where the shuffles are, and which key might be far too popular.</li>
+<li><b>Failure.</b> What is rerun when a machine dies, and why running it twice is safe.</li>
+<li><b>Handover.</b> How results reach users without hurting the live database, and how they appear all at once.</li>
+<li><b>Tomorrow.</b> Who retries it, who is told, and how you would rerun last Tuesday.</li>
+</ol>
+</div>
+<aside class="take"><h3>Take this with you</h3><p>Keep the input, shuffle as little as you can, make tasks small and repeatable, and publish the result in one move.</p></aside>
+<div class="skipnote" hidden><p class="skiplist"></p><p><button type="button" class="btn" data-do="unfold">Show the full version of this track</button></p></div>
+<div class="onward"></div>
+</div></div>
+</section>
+<section class="track" id="t-sheet" data-id="sheet" data-title="The two minute recap" data-core="1" data-full="2" data-quick="2" style="--ground:#ffc629;--on:#08272b" hidden>
+<header class="poster g-lamp">
+<div class="poster-art" data-art="sheet"></div>
+<div class="poster-say"><h2>The two minute recap</h2><p class="poster-ask">Everything on one timetable, for later.</p></div>
+<div class="ticket"><span><b>06:00</b> about <span class="tm">2</span> minutes</span></div>
+</header>
+<div class="body"><div class="inner">
+<div class="testout" hidden></div>
+<div class="sheet-grid">
+<section><h3>Batch in one line</h3><p>Fixed input, never changed. Output made from scratch. Judged by throughput. Bug? Fix the code and rerun.</p></section>
+<section><h3>Is batch right here?</h3><p>Somebody is waiting: answer the request. Seconds matter: stream processing. Hours are fine and there is a lot of data: batch.</p></section>
+<section><h3>Sort or hash?</h3><p>Distinct keys fit in memory: hash table. They do not: write sorted runs, merge from the fronts. The <code>sort</code> command does it for you.</p></section>
+<section><h3>Storage</h3><p><b>Distributed filesystem:</b> big blocks on data nodes, a metadata service, real folders, atomic rename, code can run beside data. <b>Object store:</b> bucket and key, whole objects, prefix lists, rename is copy plus delete.</p></section>
+<section><h3>Losing disks</h3><p>Three copies: 3x space, quick repair, more places to run a task. Erasure coding such as 4+2: 1.5x space, repair must read several pieces.</p></section>
+<section><h3>Scheduling</h3><p>Executor on each machine, resource manager, scheduler. Hold resources: idle, deadlock. Do not hold: starvation. Preempt: wasted work. Best plan is NP-hard, so rules of thumb.</p></section>
+<section><h3>MapReduce</h3><p>Read, map to key and value, sort, reduce per key. Pure functions, so any task can be rerun anywhere.</p></section>
+<section><h3>Shuffle</h3><p>Mapper: file per reducer, chosen by hash of key, sorted. Reducer: fetch its file from every mapper, merge. Sorted, not random.</p></section>
+<section><h3>Joins</h3><p><b>Sort-merge:</b> shuffle both by key, merge. Works at any size. <b>Broadcast hash:</b> copy the small side to every worker. Fast if it fits in memory. <b>Secondary sort:</b> small-side row first. Same key next: no new shuffle.</p></section>
+<section><h3>Losing a worker</h3><p>In-between data. <b>MapReduce:</b> save it to shared storage. <b>Spark:</b> keep it local, recompute from lineage. <b>Flink:</b> go back to a checkpoint. Spot machines are cheap if tasks are short and repeatable.</p></section>
+<section><h3>Dataflow engines</h3><p>Whole workflow as one job. Shuffle only for a new key, fuse the rest, keep data in memory, start early, reuse workers.</p></section>
+<section><h3>SQL and DataFrames</h3><p>Say what, the optimiser picks how. Spark DataFrames are lazy and unordered. Pandas is eager and ordered. SQL is poor at loops, ML and media files.</p></section>
+<section><h3>Workflows</h3><p>A graph of jobs joined through storage. Airflow, Dagster, Prefect: wait for all inputs, retry, hold back what is downstream.</p></section>
+<section><h3>Graphs and ML</h3><p>Supersteps: work, barrier, messages, until quiet (BSP, Pregel). Batch prepares features and text, trains, and scores in bulk.</p></section>
+<section><h3>Handover</h3><p>Not a loop of inserts. A stream with a finished marker, or bulk-load ready-made files and swap. Then nobody sees half a result. Give rows a key, so a retry overwrites.</p></section>
+</div>
+<div class="onward"></div>
+</div></div>
+</section></div>
+</div>
+</main>
+<footer class="foot"><div class="foot-in">
+<nav class="chapters" aria-label="Other chapters"><a href="../10-consistency-consensus/index.html">Previous chapter: Consistency and Consensus</a><a href="../12-stream-processing/index.html">Next chapter: Stream Processing</a></nav>
+<p>Unofficial study companion to <cite>Designing Data-Intensive Applications</cite> (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+<p>The simulations run in your browser with invented data. Their numbers are rounded to show how things compare, not to predict your bill.</p>
+<div class="row"><a class="btn" href="../../index.html">All chapters</a><button type="button" class="btn" data-do="reset">Clear my progress</button><span id="sure" hidden><button type="button" class="btn" data-do="reset-yes">Yes, clear it</button> <button type="button" class="btn" data-do="reset-no">Keep it</button></span></div>
+</div></footer>
+<dialog class="mapbox" id="mapbox" aria-labelledby="maph"><div class="mapbox-head"><h2 id="maph">Yard map</h2><button type="button" class="btn" data-do="close-map">Close</button></div>
+<nav aria-label="All tracks"><ol class="stops"><li><a href="#/why" data-stop="why"><span class="lamp" aria-hidden="true"></span><span>Why leave work until night?<small>22:00</small></span></a></li>
+<li><a href="#/pipe" data-stop="pipe"><span class="lamp" aria-hidden="true"></span><span>Small tools, coupled together<small>22:30</small></span></a></li>
+<li><a href="#/sort" data-stop="sort"><span class="lamp" aria-hidden="true"></span><span>When the list won’t fit in memory<small>23:00</small></span></a></li>
+<li><a href="#/dfs" data-stop="dfs"><span class="lamp" aria-hidden="true"></span><span>One filesystem, many machines<small>23:30</small></span></a></li>
+<li><a href="#/objects" data-stop="objects"><span class="lamp" aria-hidden="true"></span><span>A bucket is not a folder<small>00:00</small></span></a></li>
+<li><a href="#/sched" data-stop="sched"><span class="lamp" aria-hidden="true"></span><span>Who gets the engines?<small>00:30</small></span></a></li>
+<li><a href="#/mr" data-stop="mr"><span class="lamp" aria-hidden="true"></span><span>Two functions and a sort<small>01:00</small></span></a></li>
+<li><a href="#/shuffle" data-stop="shuffle"><span class="lamp" aria-hidden="true"></span><span>Over the hump: the shuffle<small>01:30</small></span></a></li>
+<li><a href="#/faults" data-stop="faults"><span class="lamp" aria-hidden="true"></span><span>A worker dies at ten past two<small>02:00</small></span></a></li>
+<li><a href="#/dataflow" data-stop="dataflow"><span class="lamp" aria-hidden="true"></span><span>Stop unloading at every station<small>02:30</small></span></a></li>
+<li><a href="#/joins" data-stop="joins"><span class="lamp" aria-hidden="true"></span><span>Coupling two trains: joins<small>03:00</small></span></a></li>
+<li><a href="#/query" data-stop="query"><span class="lamp" aria-hidden="true"></span><span>Say what you want, not how<small>03:30</small></span></a></li>
+<li><a href="#/flows" data-stop="flows"><span class="lamp" aria-hidden="true"></span><span>Jobs that wait for other jobs<small>04:00</small></span></a></li>
+<li><a href="#/graphs" data-stop="graphs"><span class="lamp" aria-hidden="true"></span><span>Learning and graphs, in rounds<small>04:30</small></span></a></li>
+<li><a href="#/serve" data-stop="serve"><span class="lamp" aria-hidden="true"></span><span>The handover at dawn<small>05:00</small></span></a></li>
+<li><a href="#/boss" data-stop="boss"><span class="lamp" aria-hidden="true"></span><span>Run the whole night<small>05:30</small></span></a></li>
+<li><a href="#/sheet" data-stop="sheet"><span class="lamp" aria-hidden="true"></span><span>The two minute recap<small>06:00</small></span></a></li></ol></nav>
+<fieldset class="pace pace-mini"><legend class="vh">Pace</legend><label><input type="radio" name="pace2" value="full" checked><span><b>Full tour</b><span>16 tracks, about 1 hour 43 minutes in all. Every idea.</span></span></label>
+<label><input type="radio" name="pace2" value="quick"><span><b>Quick pass</b><span>10 tracks, about 59 minutes. Leaves out storage, scheduling, SQL and DataFrames, workflows, and graphs with machine learning.</span></span></label></fieldset>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="js/models.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/art.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/labs-a.js"></script>
+<script src="js/labs-b.js"></script>
+<script src="js/labs-c.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

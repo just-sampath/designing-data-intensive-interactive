@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Core Log: how databases store data and find it again</title>
+<meta name="description" content="Drill down through storage engines: B-trees above ground, LSM-trees settling below, column stores as drill cores. Working models you can poke, in short layers.">
+<meta name="theme-color" content="#17182b">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 0h32v32H0z' fill='%2317182b'/%3E%3Cpath d='M10 2h12v8H10z' fill='%231f9470'/%3E%3Cpath d='M10 10h12v5H10z' fill='%23f2c230'/%3E%3Cpath d='M10 15h12v3H10z' fill='%23d2452f'/%3E%3Cpath d='M10 18h12v8H10z' fill='%233d6fd1'/%3E%3Cpath d='M10 26h12l-6 5z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&amp;family=Anybody:wdth,wght@50..150,700..900&amp;family=Martian+Mono:wdth,wght@75..112.5,400..700&amp;display=swap">
+<link rel="stylesheet" href="css/core.css">
+<link rel="stylesheet" href="css/layers.css">
+</head>
+<body>
+<a class="skip" href="#scan">Skip to the first layer</a>
+<nav class="gauge" aria-label="Depth gauge">
+  <div class="g-top"><a class="g-home" href="../../index.html" aria-label="All chapters"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2.6 1.8 11l1.9 2.3L5 12.2V21h5.4v-5.6h3.2V21H19v-8.8l1.3 1.1 1.9-2.3z" fill="currentColor"/></svg><span aria-hidden="true">All chapters</span></a><a class="g-brand" href="#top">Core Log</a><button type="button" class="g-menu" aria-haspopup="dialog">Layers</button></div>
+  <p class="g-now">Above ground</p>
+  <ol class="g-list"><li class="g-rod" aria-hidden="true"><i></i></li><li class="g-bit" aria-hidden="true"><svg viewBox="0 0 24 26" width="24" height="26"><path d="M4 0h16v12l-8 13-8-13z" fill="#fff" stroke="#17182b" stroke-width="2.5"/><path d="M4 7l16-4M4 13l16-5" stroke="#17182b" stroke-width="2"/></svg></li></ol>
+  <div class="g-foot"><span class="time-left"></span><button type="button" class="g-open" aria-haspopup="dialog">Pace and progress</button></div>
+</nav>
+<dialog class="sheet" aria-labelledby="sh-t"><div class="in">
+  <div class="hd"><h2 id="sh-t">All 21 layers</h2><button type="button" class="x" aria-label="Close"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="3" fill="none"/></svg></button></div>
+  <p><span class="time-left"></span>. Every layer is open to you in any order.</p>
+  <ol></ol>
+  <div class="row"><button type="button" class="btn" style="--bfg:#f2c230;--bbg:#221b04" data-setpace="quick">Shallow bore</button><button type="button" class="btn" style="--bfg:#f2c230;--bbg:#221b04" data-setpace="full">Full bore</button></div>
+  <div class="row"><a class="link" href="#box">Core box and glossary</a><a class="link" href="../../index.html">All chapters</a><button type="button" class="link wipe">Clear my progress</button></div>
+</div></dialog>
+<main>
+<section class="hero" aria-labelledby="top">
+  <div class="scene" aria-hidden="true"></div>
+  <div class="h-in">
+    <div class="h-sky">
+      <h1 id="top"><span class="l1">Put it down, </span><span class="l2">bury it well, </span><span class="l3">dig it up fast</span></h1>
+      <p>Core Log is a drill down through how databases store data and find it again. Above ground a tree keeps itself tidy. Below, everything settles in layers.</p>
+    </div>
+    <div class="h-dig">
+      <form class="h-drop"><label class="vh" for="h-key">Name of a mineral to store</label><input id="h-key" type="text" value="zircon" maxlength="9" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn go" type="submit">Store it both ways</button></form>
+      <p class="live" aria-live="polite">Press the button a few times. The same write goes to the tree and to the ground, and they handle it very differently.</p>
+      <div><button type="button" class="btn carry" hidden></button></div>
+    </div>
+  </div>
+</section>
+<section class="pace" aria-labelledby="pace-t"><div class="inner">
+  <h2 id="pace-t">How deep today?</h2>
+  <p class="p-ten"><b>Only ten minutes?</b> Do one or two layers. Each takes 4 to 7 minutes, ends with a quick check, and your place is kept for next time.</p>
+  <div class="bores">
+    <button type="button" class="bore" data-pace="quick" aria-pressed="false"><span class="cyl" aria-hidden="true"></span><strong>Shallow bore</strong><span class="t"></span><span>The core story, from the first index to B-trees, logs, sorted files, LSM-trees and column stores, with six workloads to solve at the end.</span><span class="left"><b>Leaves out 13 layers:</b> crash recovery, Bloom filters, compaction styles, the cost of a write, where rows live, in-memory databases, compression, warehouse parts, how queries run, stored totals, and search by several columns, by words and by meaning. Each stays on the page as a short summary that you can open.</span></button>
+    <button type="button" class="bore" data-pace="full" aria-pressed="false"><span class="cyl" aria-hidden="true"></span><strong>Full bore</strong><span class="t"></span><span>Everything, in short layers you can stop between. Your place is kept on this device, and any layer you already know can be tested out of in a minute.</span></button>
+  </div>
+</div></section>
+
+<section class="layer" id="scan" data-name="Scan or index" data-min="5" data-core data-q="scan indexcost" data-trim="#8cc7c3 #f3f7f2" aria-labelledby="h-scan">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-scan" tabindex="-1">Why does one lookup read the whole file?</h2>
+      <p class="lede">You run the backend for Underhill, a small dealer in rocks and minerals. The stock list is a file with one line per item. Someone asks how much zircon is left. Storing that line was easy. Finding it again is where the trouble starts.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-scan"></div>
+      <div class="read">
+        <div><h3>Twice the rows, twice the wait</h3><p class="k">With nothing to guide it, a database has to read every row to answer even the smallest question.</p><p>That is a <dfn>full scan</dfn>. It can't stop at the first zircon, because nobody promised there is only one. So the work grows in step with the data. People write this as O(n): ten times the rows, ten times the reading.</p><p>With 500 test rows on your laptop it takes no time at all, which is why nobody notices until production. A table of 50 million rows at 200 bytes each is 10 GB. A disk that reads 2 GB a second needs five seconds to go through it, for one question from one customer.</p></div>
+        <div><h3>An index is a second structure, arranged for searching</h3><p class="k">An index holds data you already have, in an order that makes one kind of question quick.</p><p>Think of the stock file as a pile in the order things were bought. An <dfn>index</dfn> on name is a separate, sorted list: each name, and where in the pile to find its line. Because it is sorted, the database can jump to the middle, see whether zircon comes before or after, and halve what is left each time. A million names take about 20 steps.</p><p>The index is <b>derived</b>: everything in it was copied from the table. Drop it and you lose no facts, only speed. Build it again and it comes out the same. And it helps with one question only. An index on name says nothing about what is in bin 40, so that question needs an index of its own.</p></div>
+        <div><h3>Every index is a tax on writes</h3><p class="k">Appending a line to a file is about the cheapest write there is. Each index adds another write on top.</p><p>With three indexes, one insert has to update the table and three sorted structures, each in a different place, and each index takes disk space of its own. That is why databases don't index every column for you. They index the primary key and leave the rest to the person who knows which questions the application asks.</p><p>So the choice is always a trade: which reads are common enough, and slow enough, to be worth making every write dearer?</p></div>
+        <div><h3>Why look inside at all?</h3><p class="k">Two databases can take the same SQL and behave nothing alike under load. The difference is mostly in the storage engine.</p><p>A <dfn>storage engine</dfn> is the part of a database that puts bytes on disk and fetches them back. Its manual is full of words like "page size", "compaction style" and "covering index", and sooner or later a slow query will make you look one of them up. If you can picture what the engine is doing, you can guess what turning that knob will do. That picture is what this site is for.</p></div>
+      </div>
+      <div class="tbl"><h3>Two kinds of work, two kinds of engine</h3><table class="stack-t"><thead><tr><td></td><th scope="col">App traffic (OLTP)</th><th scope="col">Analytics (OLAP)</th></tr></thead><tbody><tr><th scope="row">A typical question</th><td data-h="App traffic (OLTP)">Show order 88213</td><td data-h="Analytics (OLAP)">Average order value per month, for five years</td></tr><tr><th scope="row">Rows touched</th><td data-h="App traffic (OLTP)">A handful</td><td data-h="Analytics (OLAP)">Millions</td></tr><tr><th scope="row">How rows are found</th><td data-h="App traffic (OLTP)">By key, through an index</td><td data-h="Analytics (OLAP)">By scanning, a few columns at a time</td></tr><tr><th scope="row">Who is waiting</th><td data-h="App traffic (OLTP)">A customer, for milliseconds</td><td data-h="Analytics (OLAP)">An analyst, for seconds or minutes</td></tr><tr><th scope="row">Where you meet it here</th><td data-h="App traffic (OLTP)">From the tree down to "Where rows live"</td><td data-h="Analytics (OLAP)">From the drill cores down</td></tr></tbody></table></div>
+      <aside class="vein"><h3>See it on your own database<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Put <code>EXPLAIN ANALYZE</code> in front of a slow Postgres query. <code>Seq Scan</code> on a big table is the full scan above. <code>Index Scan</code> means a helper structure was used. A scan of a tiny table is fine; the database picks it on purpose, because reading a few pages costs less than going through an index.</p><p>Then look the other way. The view <code>pg_stat_user_indexes</code> shows how often each index gets used. One that stays at zero for months is all tax and no benefit.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Without an index, a lookup reads everything. An index buys quick reads with disk space and slower writes, so add each one on purpose.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="tree" data-name="The B-tree" data-min="7" data-core data-q="pages split" data-trim="#17624b #8fbf5a" aria-labelledby="h-tree">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-tree" tabindex="-1">How do you find one row in a billion in about four steps?</h2>
+      <p class="lede">Every primary key you have ever declared was probably backed by the same structure: a B-tree. This one grows the way real trees do, root at the bottom and leaves on top. Most diagrams draw it upside down.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-tree"></div>
+      <div class="read">
+        <div><h3>Pages, all the same size</h3><p class="k">A B-tree cuts its file into fixed-size blocks called pages, and reads and writes one whole page at a time.</p><p>The classic size is 4 KiB; Postgres uses 8 and MySQL's InnoDB uses 16. Because every <dfn>page</dfn> is the same size, a page number is all you need to find one: page 1,250 of 8 KiB each starts at byte 1,250 &times; 8,192 = 10,240,000. A page number stored inside another page therefore works like a pointer, except that it lives on disk and survives a restart. That is what turns a flat file into a tree.</p></div>
+        <div><h3>Climbing from root to leaf</h3><p class="k">Each page tells you which page to open next, until you reach the one that holds your key.</p><p>The search always starts at one page, the <dfn>root</dfn>. It holds a few keys that act as signposts, with a page number in each gap between them. Pick the gap your key falls into, open that page, repeat. The last page is a <dfn>leaf</dfn>. It holds the keys themselves, and beside each key either its value or a note saying where the value is kept.</p><p>Keys are in sorted order all the way along the leaves. So a range such as "300 to 420" means one climb and then a walk sideways. A hash map can't do that. Some books call this shape a B+ tree; in practice people just say B-tree.</p></div>
+        <div><h3>Writing means overwriting</h3><p class="k">To change a value, the database finds its leaf and writes that page again in the same place.</p><p>Updating <dfn>in place</dfn> is the character trait to remember. The page keeps its number, so everything that pointed to it is still right. A new key goes into the leaf whose range covers it, for as long as there is room.</p><p>If the leaf is full it <dfn>splits</dfn>. Half the keys move to a new page, and the parent gets one more signpost so that both halves can be found. If the parent is full as well, it splits too, and so on down to the root. When the root splits, a new root is made that points at both halves. That is the only way the tree gains a level, which is why every leaf is always equally far from the root.</p></div>
+        <div><h3>Shallow by design</h3><p class="k">Hundreds of children per page keep the tree three or four levels tall, whatever you store in it.</p><p>The number of children per page is the <dfn>branching factor</dfn>. It depends on how many signposts and page numbers fit in one page, and is usually several hundred. Each level multiplies what the tree can reach, so its height grows with the logarithm of the number of keys, written O(log n). With 400 children per page, a table can grow a few hundred times over and gain a single level.</p><p>Deleting is fiddlier than adding, since pages that get too empty may have to be merged with a neighbour. Many engines put that off.</p></div>
+      </div>
+      <div class="walk"><h3>How much fits in four levels?</h3><p>Say each page holds 400 children, and pages are 8 KiB.</p><ol><li><b>Root.</b> One page, pointing at 400 others.</li><li><b>Second level.</b> 400 pages, pointing at 400 each: 160,000.</li><li><b>Third level.</b> 160,000 pages, pointing at 64 million leaves.</li><li><b>Leaves.</b> 64 million pages of 8 KiB is about half a terabyte. Any key in there is four page reads away, and the first two levels fit in 3 MB of memory.</li></ol></div>
+      <div class="bench" id="b-tall"></div>
+      <aside class="vein"><h3>Random IDs scatter your writes<small>An intrusion: this goes beyond the chapter</small></h3><div><p>If primary keys are random UUIDs, each insert lands on a different leaf, so many pages have to be changed and split. Keys that rise over time keep landing on the same few leaves at the edge. Try both buttons on the tree above. This is the reason for time-ordered IDs such as UUIDv7, which PostgreSQL has generated with <code>uuidv7()</code> since version 18.</p></div></aside>
+      <details class="dig"><summary>Where does the B-tree come from?</summary><div><p>It was published around 1970, when disks were spinning metal and memory was tiny. The idea has outlived every machine it was made for, and it is still what you get from <code>CREATE INDEX</code> in nearly every relational database. Plenty of non-relational ones, MongoDB among them, use it too.</p></div></details>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>A B-tree is a set of sorted, fixed-size pages that point to each other by number. A lookup reads one page per level. A write changes a page where it sits, and splits it if it is full.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="crash" data-name="Crash and recovery" data-min="5" data-q="wal variants" data-trim="#7ab05b #3a2413" aria-labelledby="h-crash">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-crash" tabindex="-1">What if the power dies halfway through a split?</h2>
+      <p class="lede">A split changes three pages. A disk writes them one at a time. Somewhere between the first and the last, someone trips over the cable.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-crash"></div>
+      <div class="read">
+        <div><h3>Two ways to break a tree</h3><p class="k">Overwriting in place means that for a moment, the only copy of your data is half changed.</p><p>If only some of the pages in a split reach the disk, you can be left with an <dfn>orphan page</dfn>: full of good data, with no parent pointing at it. The keys exist and no lookup will ever find them.</p><p>If the cut comes during a single page, part of it is new and part is old. That is a <dfn>torn page</dfn>. It happens because the database thinks in pages of 8 or 16 KiB while the hardware may only promise to finish something smaller.</p></div>
+        <div><h3>Write it down first</h3><p class="k">The usual cure is to describe each change in an append-only file before touching the tree.</p><p>That file is the <dfn>write-ahead log</dfn>, or WAL. After a crash the database reads it from the last safe point and repeats every change it finds. It doesn't matter how many pages of the split made it to disk, because the log knows what they should contain. If the log record itself was cut off, the change was never confirmed to anyone, so it is ignored.</p><p>Filesystems protect their own structures in the same way and call it journaling.</p></div>
+        <div><h3>The word that matters is fsync</h3><p class="k">Writing to a file normally hands bytes to the operating system, which stores them when it likes.</p><p><code>fsync</code> is the call that says: put this on the disk now, and tell me when it is done. A database that reports "saved" without it is passing on a promise nobody made. Switch it off on the bench and look for the moment when the client was told "saved" and the key is gone.</p></div>
+        <div><h3>The log is also what makes the tree fast</h3><p class="k">Once the log is safely down, the changed pages can wait in memory.</p><p>A page that is changed fifty times in a minute can go to disk once instead of fifty times. The database keeps such changed pages in a buffer and writes them out later, in batches. Without the log that would be reckless. With it, the memory copy can be lost at any moment and rebuilt.</p></div>
+      </div>
+      <div class="tbl"><h3>Four ways people have improved the B-tree</h3><table class="stack-t"><thead><tr><td></td><th scope="col">What changes</th><th scope="col">What it buys</th></tr></thead><tbody><tr><th scope="row">Copy-on-write</th><td data-h="What changes">Changed pages are written to new places, their parents are copied with new pointers, and one switch of the root makes it all live. LMDB works this way.</td><td data-h="What it buys">No log needed for safety. A reader who started earlier can keep using the old root while someone else writes.</td></tr><tr><th scope="row">Shorter signposts</th><td data-h="What changes">Inner pages store just enough of each key to tell two ranges apart.</td><td data-h="What it buys">More children per page, so fewer levels.</td></tr><tr><th scope="row">Links between neighbouring leaves</th><td data-h="What changes">Each leaf also stores the page number of the next one, and often the previous one.</td><td data-h="What it buys">A range scan steps sideways without going back through the parent.</td></tr><tr><th scope="row">Leaves in order on disk</th><td data-h="What changes">The engine tries to keep neighbouring leaves next to each other in the file.</td><td data-h="What it buys">Range scans read straight ahead. It is hard to keep up as the tree grows and splits.</td></tr></tbody></table></div>
+      <aside class="vein"><h3>How the big two handle a torn page<small>An intrusion: this goes beyond the chapter</small></h3><div><p>PostgreSQL writes a full copy of a page into its log the first time that page changes after each checkpoint, a moment when all waiting pages have been written out (<code>full_page_writes</code>). InnoDB writes pages to a separate <dfn>doublewrite buffer</dfn> before their real location. Either way, one small change can cost much more than its own size in disk writes. That cost has a name, and it gets a layer of its own further down.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Changing pages in place is risky because a crash can leave the job half done. So the change goes to an append-only log first, is forced to disk with fsync, and is replayed after a crash.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="log" data-name="Just append" data-min="5" data-core data-q="logword hashlimits" data-trim="#5b3a1c #8c5a26" aria-labelledby="h-log">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-log" tabindex="-1">What if you only ever added to the end?</h2>
+      <p class="lede">We are at ground level. The tree keeps an append-only log at its roots for safety. Look at that log on its own and a question comes up: what if it were the whole database?</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-log"></div>
+      <div class="read">
+        <div><h3>A log, in this sense</h3><p class="k">A log is a file of records where new ones only ever go on the end.</p><p>A bank statement has this shape, and so does a chat history: things get added, and nothing further up is ever edited. The lines your app prints are one example of a <dfn>log</dfn>, but the ones inside databases are mostly raw bytes, and would look like noise in a text editor. In Node, the write half of a tiny one fits on a line:</p><pre>fs.appendFileSync('stock.log',
+  `${key},${kilos}\n`)</pre><p>An update is just another line. Old values stay where they are, and the last line for a key wins.</p></div>
+        <div><h3>Why appending is so cheap</h3><p class="k">There is nothing to find before you write.</p><p>A B-tree has to locate the right page, change it and put it back. An append goes to one known place, right after the last one, and that is the pattern every kind of disk likes best. You will see how much that matters when the two designs meet in "Tree or sediment?".</p></div>
+        <div><h3>A map in memory makes reads quick</h3><p class="k">Keep a hash map from each key to the position of its newest line.</p><p>Without it, reading a key means scanning the file from end to end. With it, you look up the position, jump there and read one record. Every write updates the map as well. And if the operating system still has that part of the file in its cache, the disk isn't touched at all.</p></div>
+        <div><h3>What a real log also worries about</h3><p class="k">The one-line version ignores three things that a database can't.</p><ul><li><b>A cut-off ending.</b> If the power fails mid-write, the last record is half there. The next reader has to notice.</li><li><b>A full disk.</b> A file that only grows needs somebody to clear out the old entries.</li><li><b>Two writers at the same moment.</b> Without some order between them, their bytes would end up tangled in one record.</li></ul></div>
+      </div>
+      <div class="tbl"><h3>Where this design gives out</h3><table class="stack-t"><thead><tr><td></td><th scope="col">What goes wrong</th><th scope="col">Can it be fixed?</th></tr></thead><tbody><tr><th scope="row">Disk space</th><td data-h="What goes wrong">Every old version stays in the file.</td><td data-h="The fix">Yes: now and then, copy the newest entries to a fresh file and delete the old one.</td></tr><tr><th scope="row">Restart</th><td data-h="What goes wrong">The map lived in memory, so it is gone. Rebuilding it means reading the whole file.</td><td data-h="The fix">Partly: save a copy of the map from time to time.</td></tr><tr><th scope="row">Memory</th><td data-h="What goes wrong">Every key has to fit in RAM, even keys nobody asks for.</td><td data-h="The fix">Not easily. A hash map on disk jumps all over the place, is costly to grow, and still has to deal with collisions.</td></tr><tr><th scope="row">Ranges</th><td data-h="What goes wrong">"Everything from m to p" becomes one lookup per key, because a hash map scatters neighbours.</td><td data-h="The fix">No. A hash map has no order to use.</td></tr></tbody></table></div>
+      <div class="read">
+        <div><h3>Two of those four have the same cure</h3><p class="k">If the file were sorted by key, you could skip most of the map and still find everything.</p><p>That is why hash maps are rare as database indexes and sorted structures are everywhere. The next layer sorts the file. The one after that works out how to keep it sorted while writes keep pouring in.</p></div>
+      </div>
+      <aside class="vein"><h3>Someone does ship this<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Bitcask, one of the storage engines for the Riak database, works very much like this bench: append-only files plus every key in memory. It suits a modest number of keys whose values change all the time, such as counters.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Appending is the fastest write there is. A hash map in memory makes reads quick too, but it must fit in memory, is rebuilt on restart, and can't answer range queries.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="sst" data-name="Sorted files" data-min="5" data-core data-q="sparse zipblock" data-trim="#b8c9cb #45bdb6" aria-labelledby="h-sst">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-sst" tabindex="-1">How can you find any key while remembering only a few?</h2>
+      <p class="lede">The hash map had to know every key, because the file had no order. Sort the file and that changes completely. Now knowing where a few keys are tells you where all the others must be.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-sparse"></div>
+      <div class="read">
+        <div><h3>Sorted, and each key once</h3><p class="k">A file of key-value pairs in key order, with no key twice, is called an SSTable.</p><p>The name is short for <dfn>sorted string table</dfn>. It holds the same pairs as the log from the last layer. Only the order is different, and the outdated versions are gone. The file is written in one go and never changed afterwards.</p></div>
+        <div><h3>One signpost per block is enough</h3><p class="k">Cut the file into blocks of a few kilobytes and remember only the first key of each.</p><p>This is a <dfn>sparse index</dfn>: it lists some of the keys, not all of them. It works like the bold words at the top of a dictionary page. They name almost nothing, yet they tell you which page to open.</p><p>The saving is large. A 10 GB file of 100-byte entries holds 100 million keys, and a hash map would have to remember every one. Cut into 4 KB blocks, it needs 2.5 million signposts, one for every 40 keys. A lookup still costs only one read from disk, and scanning 40 entries once they are in memory takes next to no time.</p></div>
+        <div><h3>Blocks can be compressed</h3><p class="k">Neighbouring keys look alike, so each block packs down well.</p><p>That saves disk space, and it means less data travels from the disk for each read. The price is a bit of processor time to unpack a block. That is nearly always a good trade, because processors have spare time more often than disks do.</p></div>
+        <div><h3>How big should a block be?</h3><p class="k">Bigger blocks mean fewer signposts in memory and more data dragged in per lookup.</p><p>You met this on the slider. It is a real setting in real engines, and the usual answer of a few kilobytes is a compromise between those two costs. The signposts themselves are stored in the same file as the data, in their own little search structure, such as a small B-tree that never changes or a trie (a tree that branches letter by letter).</p></div>
+      </div>
+      <div class="walk"><h3>Looking up jasper-5</h3><p>The same four steps every time, whatever the size of the file.</p><ol><li><b>Search the signposts.</b> They are few and sorted, so a handful of comparisons in memory finds the last one at or before jasper-5.</li><li><b>Read one block.</b> The signpost says where the block starts in the file.</li><li><b>Unpack it,</b> if it is compressed.</li><li><b>Scan it.</b> Stop at jasper-5, or at the first key that sorts after it. In that second case the key isn't here.</li></ol></div>
+      <div class="read">
+        <div><h3>The catch</h3><p class="k">You can't add to the end of a sorted file, unless the new key happens to be the last one in the alphabet.</p><p>Putting beryl into its proper place means shifting everything after it, which for a big file means rewriting most of it. Doing that for each insert is out of the question. So a sorted file is lovely to read and hopeless to write. The next layer gets around that with a trick: it never inserts at all.</p></div>
+      </div>
+      <aside class="vein"><h3>You use these already<small>An intrusion: this goes beyond the chapter</small></h3><div><p>A Parquet file, a Lucene segment and the files Cassandra leaves in its data folder all have this shape: sorted or grouped blocks, compressed one by one, with a small index at the end that is read first. If you have ever wondered how a tool can read three rows out of a 2 GB file in cloud storage without downloading it, this is how.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Sort a file by key and one signpost per block is enough to find everything. Reads cost one small block, ranges come for free, and compression works well. Inserting is the problem.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="lsm" data-name="Settle and merge" data-min="7" data-core data-q="lsmread tomb" data-trim="#d8993a #45bdb6" aria-labelledby="h-lsm">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-lsm" tabindex="-1">How can writes be instant and the data still end up sorted?</h2>
+      <p class="lede">The trick is not to insert. Let writes collect in a pool, let the pool settle as a sorted layer, and press old layers together later, when nobody is waiting.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-lsm"></div>
+      <div class="read">
+        <div><h3>The pool: sorted in memory</h3><p class="k">New writes go into a structure in memory that keeps itself sorted, called the memtable.</p><p>In memory, sorting as you go is cheap. Slipping one more key between two others only means changing a couple of pointers, and nothing already there has to move. Structures that do this well include the skip list and the red-black tree. The one that collects your new writes is called the <dfn>memtable</dfn>.</p><p>When it reaches a set size, a few megabytes or more, it is written out from first key to last as a new SSTable. A fresh memtable takes over while that happens, so writers don't have to stop.</p></div>
+        <div><h3>A log, in case of a crash</h3><p class="k">Memory forgets, so each write is also added to a log on disk before it is confirmed.</p><p>This log isn't sorted and doesn't need to be. It is read only once, after a crash, to fill the memtable again. As soon as a memtable has been written out as a sorted file, its part of the log can be thrown away. Turn the log off on the bench, crash, and see what is missing.</p></div>
+        <div><h3>Reading: newest first</h3><p class="k">Look in the memtable, then in the newest file, then the next one down, and stop at the first match.</p><p>A key may have versions in several layers. Newer is always on top, so the first one you meet is the right one. That makes recent keys quick to find and old ones slower. The slowest of all is a key that doesn't exist, because every layer has to be asked before you can be sure.</p></div>
+        <div><h3>Pressing layers together</h3><p class="k">A background job merges several files into one and keeps only the newest value for each key.</p><p>This is <dfn>compaction</dfn>. It frees the space taken by old versions and leaves fewer files for reads to go through. Try it by hand below: because every input is already sorted, you only ever compare the front entry of each file. The files can be far bigger than memory. Entries with an expiry time (a TTL, as in Redis) are thrown out in the same pass once they are past it.</p></div>
+      </div>
+      <div class="bench" id="b-merge"></div>
+      <div class="read">
+        <div><h3>Deleting means writing</h3><p class="k">You can't rub something out of a file that never changes, so a delete adds a marker.</p><p>The marker is called a <dfn>tombstone</dfn>. A read that meets it stops and reports "not found", and older versions below stay hidden. During a merge the tombstone removes the old values it covers.</p><p>It has to stay until it has been merged into the oldest layer. Drop it any sooner, and an older copy deeper down would come back to life.</p></div>
+        <div><h3>Files that never change are easy to live with</h3><p class="k">Nothing is ever half updated, so most of the hard cases go away.</p><ul><li><b>Reading during a merge:</b> carry on with the old files, switch to the new one when it is finished, then delete the old ones.</li><li><b>A crash during a flush or a merge:</b> throw the unfinished file away and start it again. Its inputs are still there.</li><li><b>A log record cut off by a crash:</b> each record carries a <dfn>checksum</dfn>, a short number computed from its contents. If it doesn't match, the record is damaged and is skipped.</li><li><b>Storage in the cloud:</b> in an object store such as S3 you can't change the middle of a file. Here nobody ever wants to, so the files can live there as they are.</li></ul></div>
+      </div>
+      <div class="walk"><h3>The whole life of one write</h3><p>Setting flint to 15 kg, from start to finish.</p><ol><li><b>Log.</b> The change is appended to the log on disk.</li><li><b>Memtable.</b> It goes into the sorted structure in memory. Now the client hears "saved".</li><li><b>Flush.</b> When the memtable is full, flint lands in a new SSTable with everything else that was in there.</li><li><b>Merge.</b> Over the following hours it is copied into bigger, older files. Any earlier value for flint is dropped on the way.</li></ol></div>
+      <div class="read">
+        <div><h3>Names you will hear</h3><p class="k">The whole design is called a log-structured merge-tree, or LSM-tree.</p><p>The name comes from a paper of 1996, which borrowed the idea from filesystems that wrote everything as one long log. The words memtable and SSTable are younger and come from Google's Bigtable. You'll see them in the logs and settings of Cassandra and RocksDB, among others. Each sorted file is also called a <dfn>segment</dfn>.</p></div>
+      </div>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Collect writes in a sorted memtable, flush it as an immutable sorted file, and merge files in the background. Reads go from newest to oldest. Deletes are markers that only vanish at the bottom.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="bloom" data-name="Bloom filters" data-min="4" data-q="bloomno bloomsize" data-trim="#3d6fd1 #fbe3df" aria-labelledby="h-bloom">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-bloom" tabindex="-1">Why open six files to learn that something isn't there?</h2>
+      <p class="lede">In the sediment, a key that doesn't exist is the most expensive one to look up: every layer has to say no. A Bloom filter lets a layer say no without opening its file.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-bloom"></div>
+      <div class="read">
+        <div><h3>A few bits per key</h3><p class="k">Give each file a row of bits, and let every key switch a few of them on.</p><p>All bits start as 0. For each key in the file, run a few hash functions. Each gives a number, that number names a position, and the bit at that position becomes 1. The <dfn>Bloom filter</dfn> is the finished row of bits, stored with the file next to its sparse index.</p><p>To test a key, hash it the same way and look at the same positions. That takes a few processor instructions, against a trip to the disk.</p></div>
+        <div><h3>No is certain, yes is a maybe</h3><p class="k">If any of the bits is 0, the key was never added, and the file can stay closed.</p><p>Adding a key switches on every one of its bits, and nothing ever switches a bit off. One dark bit is therefore proof. A full set of lit ones is only a hint, because nobody recorded who lit them: agate may have done two and topaz the third. When the filter says maybe and the key turns out to be missing, you have met a <dfn>false positive</dfn>.</p></div>
+        <div><h3>Why the mistake is harmless</h3><p class="k">A wrong maybe costs one wasted read. It never gives a wrong answer.</p><p>After a maybe, the engine looks the key up in the file properly: sparse index, one block, scan. If it isn't there, the search simply moves on to the next older file. The mistake that would hurt, saying no to a key that is really there, can't happen.</p></div>
+        <div><h3>How many bits?</h3><p class="k">About 10 bits per key gives 1% false positives, and every 5 bits more cuts that by about ten.</p><p>The rate depends on three things: how many keys there are, how many bits, and how many positions each key sets. For 100 million keys, 10 bits each comes to 125 MB, a tiny part of a file that holds the keys and their values as well. On the slider you can see how steeply the errors fall.</p></div>
+      </div>
+      <aside class="vein"><h3>You can use one yourself<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Bloom filters fit anywhere a cheap no saves an expensive check. A sign-up form can skip most database queries for "is this name taken?", and a cache can avoid storing pages that are only ever asked for once. Redis has them built in as commands such as <code>BF.ADD</code> and <code>BF.EXISTS</code>.</p><p>Plain Bloom filters can't forget a key, though. Clearing its bits might erase another key that shares them. In an LSM-tree that is no problem: the file never changes, and a merged file gets a new filter.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>A Bloom filter answers "definitely not here" or "maybe here". That lets an LSM engine skip nearly every file that lacks the key, for about ten bits per key.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="race" data-name="Compaction styles" data-min="4" data-q="tiered leveled" data-trim="#a82a45 #8a97a3" aria-labelledby="h-race">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-race" tabindex="-1">When should the layers be pressed together?</h2>
+      <p class="lede">Merge rarely and reads have to dig through many files. Merge constantly and the disk spends its life rewriting old data. Two well-known strategies sit at different points between those.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-race"></div>
+      <div class="read">
+        <div><h3>Size-tiered: wait, then merge a batch</h3><p class="k">When there are several files of similar size, merge them into one bigger file. Then do the same with the bigger ones.</p><p>Small new files are pressed into medium ones, medium ones into large ones. Each entry is rewritten only once per size step, so a handful of times in its life, and always in long sequential merges. That is why <dfn>size-tiered compaction</dfn> keeps up with very heavy writing.</p><p>The price is space. The files holding old data become huge. While a merge runs, the old files and the new one all have to exist at once, so a database that is 70% full can run out of disk in the middle of its housekeeping. And until a merge happens, several versions of the same key can sit in different files.</p></div>
+        <div><h3>Leveled: small files, kept tidy</h3><p class="k">Keep files at a fixed small size, sort them into levels, and let each level divide the keys between its files.</p><p>Fresh files land in level 0, written L0. From L1 down, the files in one level don't overlap: one might hold a to f, the next g to m. Each level may grow to several times the size of the one above. When a level is over its limit, one or a few of its files are merged with just those files in the next level that cover the same keys.</p><p>So the work of <dfn>leveled compaction</dfn> comes in small steps, little space is wasted, and below L0 a read checks at most one file per level. In return, an entry may be rewritten several times in each level on its way down.</p></div>
+      </div>
+      <div class="tbl"><h3>Which one first?</h3><table class="stack-t"><thead><tr><td></td><th scope="col" class="nb">Try first</th><th scope="col">Because</th></tr></thead><tbody><tr><th scope="row">Mostly writes, few reads</th><td class="nb" data-h="Try first">Size-tiered</td><td data-h="Because">The fewer times data is rewritten, the more of the disk is left for new data.</td></tr><tr><th scope="row">Mostly reads</th><td data-h="Try first">Leveled</td><td data-h="Because">Few files can hold any given key.</td></tr><tr><th scope="row">A few keys written all the time, many that hardly change</th><td data-h="Try first">Leveled</td><td data-h="Because">The hot keys are cleaned up in the small upper levels, and the big cold ones below are left in peace. Move the overwrite slider on the bench to see it.</td></tr><tr><th scope="row">Disk nearly full</th><td data-h="Try first">Leveled</td><td data-h="Because">It needs less room for old versions and for merging.</td></tr></tbody></table></div>
+      <div class="read">
+        <div><h3>You choose it in a setting</h3><p class="k">Most LSM databases offer more than one strategy, often per table.</p><p>So this isn't a choice between products. It is a line of configuration that you can test. The names differ a little from one database to the next, and there are more elaborate variants, but nearly all of them are a mixture of these two. The basic idea underneath stays simple: a cascade of sorted files, merged in the background.</p></div>
+      </div>
+      <aside class="vein"><h3>What the defaults look like<small>An intrusion: this goes beyond the chapter</small></h3><div><p>RocksDB defaults to leveled compaction, starts merging when L0 holds 4 files, and makes each level about 10 times bigger than the last. It calls its size-tiered style "universal".</p><p>Cassandra's built-in default is still size-tiered. Version 5.0 added a unified strategy that can act like either one, and the project now recommends it for new tables.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Size-tiered compaction rewrites less and suits heavy writing, but needs more space. Leveled compaction rewrites more, and in return keeps reads quick and space tight.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="duel" data-name="Tree or sediment?" data-min="7" data-core data-q="choose rangecost gone" data-trim="#f2c230 #6d1c10" aria-labelledby="h-duel">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-duel" tabindex="-1">Tree or sediment: which one fits your workload?</h2>
+      <p class="lede">You have met both families. B-trees tidy up during the write. LSM-trees tidy up later. Everything in this layer follows from that one difference.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-reads"></div>
+      <div class="tbl"><h3>Side by side</h3><table class="stack-t"><thead><tr><td></td><th scope="col">B-tree</th><th scope="col">LSM-tree</th></tr></thead><tbody><tr><th scope="row">Reading one key</th><td data-h="B-tree">One page per level. Few steps, and always about the same number.</td><td data-h="LSM-tree">May check several files. Bloom filters skip most of them.</td></tr><tr><th scope="row">Reading a range</th><td data-h="B-tree">Walk along the leaves.</td><td data-h="LSM-tree">Read every file's share of the range and merge as you go. Bloom filters can't help, since you would have to test every key that might exist in the range.</td></tr><tr><th scope="row">Writing</th><td data-h="B-tree">Small writes to pages scattered over the disk.</td><td data-h="LSM-tree">Big files written in one go, so more writes per second on the same disk.</td></tr><tr><th scope="row">Space</th><td data-h="B-tree">Pages are partly empty, and deleted rows leave holes that are hard to give back.</td><td data-h="LSM-tree">Tightly packed and compresses well, but old versions linger until merged.</td></tr><tr><th scope="row">A bad day</th><td data-h="B-tree">Random inserts force many page writes.</td><td data-h="LSM-tree">Merging falls behind and new writes are made to wait.</td></tr></tbody></table></div>
+      <div class="read">
+        <div><h3>Start from "LSM for writes, B-tree for reads"</h3><p class="k">That rule is a good first guess and nothing more.</p><p>Benchmarks swing with small details: how long the values are, how often keys repeat, how much fits in memory, whether anyone reads keys that don't exist. Two teams can test the same two engines and reach opposite verdicts, both honestly. So the only comparison that counts for you is one with your own mix of reads and writes.</p><p>It isn't strictly either/or. Some engines keep several B-trees and merge them the way an LSM-tree merges files.</p></div>
+        <div><h3>Steady or variable</h3><p class="k">A B-tree lookup costs about the same every time. An LSM lookup depends on where the key happens to lie.</p><p>If your service promises a response time for the slowest 1% of requests, that evenness can matter more than the average. The "1,000 random keys" button shows both numbers.</p></div>
+        <div><h3>When writes outrun merging</h3><p class="k">If data arrives faster than files can be flushed and merged, the engine has to slow you down until it catches up.</p><p>This is <dfn>backpressure</dfn>. In your app it looks like a database that was quick all morning and now has sudden pauses. RocksDB does it on purpose, first holding writes back and then stopping them, because the alternative is a pile of files that makes every read crawl.</p></div>
+        <div><h3>Many reads at the same time</h3><p class="k">A modern SSD can work on many small reads at once, if the engine asks for them at once.</p><p>That is especially true of NVMe drives, which plug straight into the machine's fast internal bus. Neither design has the advantage here. What counts is whether an engine was built to keep many requests in flight.</p></div>
+      </div>
+      <div class="bench" id="b-bench"></div>
+      <div class="read">
+        <div><h3>Run the test for long enough</h3><p class="k">An empty LSM database has nothing to merge yet, so the first minutes flatter it.</p><p>All of the disk's speed goes to your new writes. As data builds up, those writes have to share the disk with compaction, and the speed settles at a much lower level. Fill the database to a realistic size first, then measure for longer than feels necessary.</p></div>
+        <div><h3>Freed space, or not</h3><p class="k">Delete half the rows in a B-tree and its file stays the same size.</p><p>The empty pages in the middle can be filled again later, but handing them back to the operating system means moving other pages around. This is <dfn>fragmentation</dfn>, and databases run a background cleaner against it, such as <code>VACUUM</code> in Postgres. An LSM-tree rewrites its files anyway, so it stays compact, most of all with leveled compaction. Size-tiered needs a good deal more room, above all during a big merge.</p></div>
+        <div><h3>Is it really deleted?</h3><p class="k">If the law says "erase this person", an LSM-tree needs a closer look.</p><p>The delete is a tombstone in the newest layer. The record itself can sit in a deep level until the marker has travelled all the way down, and that can take weeks. If you have a legal deadline, find out how your database can force it. Some engines are built to push deletes down faster.</p></div>
+        <div><h3>Snapshots are nearly free</h3><p class="k">The same never-changing files make it easy to freeze the database at one moment.</p><p>Write out the memtable, note which files exist right now, and promise not to delete them. That list <b>is</b> the <dfn>snapshot</dfn>, ready for a backup or a test copy, and nothing had to be copied. A B-tree keeps overwriting its pages, so freezing one takes more care.</p></div>
+      </div>
+      <aside class="vein"><h3>Postgres can feel this too<small>An intrusion: this goes beyond the chapter</small></h3><div><p>A plain <code>VACUUM</code> makes space reusable inside the table but seldom shrinks the file. <code>VACUUM FULL</code> does shrink it, by rewriting the table under a lock that blocks everyone. PostgreSQL 19 folds that job into a new command, <code>REPACK</code>, and <code>REPACK (CONCURRENTLY)</code> does the rewrite while the table stays in use. Learn the difference before the night you need it.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>B-trees give steady, quick reads. LSM-trees give more writes from the same disk. Measure with your own workload, on a full database, for long enough to see merging catch up.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="amp" data-name="The cost of a write" data-min="6" data-q="wamp flashq" data-trim="#7a2415 #f6c56b" aria-labelledby="h-amp">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-amp" tabindex="-1">Why does the disk write 20 times what you asked for?</h2>
+      <p class="lede">Your app saves 10 MB a second. The disk graph shows 200. Nobody is attacking you. This is what storage engines, and the drive itself, do behind your back.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-amp"></div>
+      <div class="read">
+        <div><h3>Write amplification</h3><p class="k">Divide the bytes that reach the disk by the bytes you would have written to a plain log. That is the number.</p><p><dfn>Write amplification</dfn> of 20 means twenty bytes of disk traffic for each byte that matters. Some people count disk operations instead of bytes, so check which one a benchmark means.</p><p>If the disk's write speed is your limit, this number decides how many writes per second you get. On a disk that can take 500 MB a second, an amplification of 5 leaves 100 MB for you, and an amplification of 25 leaves 20.</p></div>
+        <div><h3>Where a B-tree's copies come from</h3><p class="k">At least two writes for everything: once to the log and once to the page.</p><p>And the page is written whole, even if ten bytes changed. Some engines also store a full copy of the page in the log now and then, to be able to repair a torn one. Change 100 bytes on a 16 KiB page, and that is over 160 times the size of the change, before counting the log. It gets much better when many changes share a page before it is written.</p></div>
+        <div><h3>Where an LSM-tree's copies come from</h3><p class="k">Once to the log, once in the flush, and once more for every merge the entry takes part in.</p><p>That adds up too. For typical workloads it still tends to come out lower than a B-tree, because no half-empty pages are written and the files are compressed. There is also a trick for large values: store them in a separate file and keep only keys and pointers in the tree. Then a merge shuffles small pointers instead of big values.</p></div>
+        <div><h3>Neither wins every time</h3><p class="k">Key size, value size and the share of overwrites decide it.</p><p>Move the sliders until the B-tree wins. It isn't hard: rows that arrive in key order fill one page after another, and each page write then carries a lot of new data.</p></div>
+      </div>
+      <div class="bench" id="b-flash"></div>
+      <div class="read">
+        <div><h3>Random and sequential writes</h3><p class="k">Many small writes in scattered places are random writes. A few long ones are sequential writes.</p><p>B-trees tend to produce <dfn>random writes</dfn>, because the pages that need changing can be anywhere. LSM-trees produce <dfn>sequential writes</dfn>: whole files from start to finish. Every kind of disk handles the second kind faster. On a spinning disk the difference is brutal, because an arm has to move and the platter has to turn, which takes milliseconds each time. On an SSD the gap is much smaller, but you can still measure it.</p></div>
+        <div><h3>Why SSDs care as well</h3><p class="k">Flash can be written one page at a time but erased only a whole block at a time.</p><p>A page is typically 4 KiB and a block 512 KiB, so one block holds 128 pages. A page can't be overwritten, only written afresh somewhere else, and the old one is marked as outdated. To get a block back, the drive first copies any pages that are still in use to another block. That is the drive's own <dfn>garbage collection</dfn>.</p><p>After scattered updates, nearly every block is a mixture of old and live pages, so there is always something to rescue. Files that are written whole and deleted whole leave blocks where everything is outdated, and those can be erased straight away.</p></div>
+        <div><h3>It costs speed, and it costs the drive</h3><p class="k">Copying live pages uses up bandwidth you wanted, and flash wears out a little with every erase.</p><p>So the two amplifications multiply. If the engine writes 10 bytes for each of yours, and the drive writes 3 for each of the engine's, your one byte became 30. A design with fewer rewrites is quicker, and it also makes the hardware last longer.</p></div>
+      </div>
+      <aside class="vein"><h3>See your own number<small>An intrusion: this goes beyond the chapter</small></h3><div><p>On Linux, <code>iostat -x 5</code> shows what reaches the drive. Compare that with what your app sends in the same five seconds. In Postgres, the view <code>pg_stat_wal</code> shows how much log is written and how many full-page copies are in it. If full-page copies dominate, checkpoints that are further apart usually help.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Storage engines rewrite your data several times, and SSDs rewrite it again. Few large sequential writes keep both numbers low. If disk writes are your limit, this is the first thing to work out.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="point" data-name="Where rows live" data-min="5" data-q="heapmove second" data-trim="#e0772c #eef7dc" aria-labelledby="h-point">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-point" tabindex="-1">What does an index actually point at?</h2>
+      <p class="lede">So far each key led to a value. In a real table you also search by supplier, by bin, by date. Those extra indexes have to lead somewhere, and there are three common answers.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-point"></div>
+      <div class="read">
+        <div><h3>Primary and secondary</h3><p class="k">A primary key names exactly one row. A secondary index can lead to many.</p><p>The <dfn>primary key</dfn> is what the rest of the data uses to refer to a row: order 88213, customer 7. In a document or graph database it names one document or one node instead. A <dfn>secondary index</dfn> is what <code>CREATE INDEX</code> gives you on some other column, so that "all items from Brandt" doesn't mean a full scan.</p><p>Many rows can share one supplier, so the index needs a way to hold them all. Either each entry carries a <b>list</b> of matching row IDs, or the row ID is <b>glued onto the key</b>, which makes every entry unique: (Brandt, 2), (Brandt, 4), (Brandt, 6). B-trees and LSM-trees can both do either.</p></div>
+        <div><h3>When a row outgrows its place</h3><p class="k">In a heap, a changed row can be overwritten where it is, as long as it still fits.</p><p>If it got bigger, it has to move to a free spot. Then there are two choices. Update <b>every</b> index with the new location, or leave a <dfn>forwarding pointer</dfn> at the old one, a small note that says where the row went. The first makes that write expensive. The second makes later reads take one more hop.</p><p>Secondary indexes in InnoDB avoid the problem by storing the primary key instead of a location. The row can move as it likes. The price is a second lookup for each row you fetch.</p></div>
+      </div>
+      <div class="tbl"><h3>Three places for the row</h3><table class="stack-t"><thead><tr><td></td><th scope="col">Where the full row is</th><th scope="col">Good at</th><th scope="col">Pays with</th></tr></thead><tbody><tr><th scope="row">Clustered index</th><td data-h="Where the full row is">Inside the index itself, next to its key. InnoDB always does this with the primary key; SQL Server lets you choose one per table.</td><td data-h="Good at">Lookups and ranges by that key: find the key and you have the row.</td><td data-h="Pays with">Only one index per table can be the clustered one. The others take an extra step.</td></tr><tr><th scope="row">Heap file</th><td data-h="Where the full row is">In a separate file, in no particular order. Indexes hold the location. Postgres works this way.</td><td data-h="Good at">Treating all indexes alike, and storing each row once. New rows go wherever there is space, including the gaps that deleted rows left.</td><td data-h="Pays with">An extra jump from index to heap for each row.</td></tr><tr><th scope="row">Covering index</th><td data-h="Where the full row is">In a heap or a clustered index as usual, but this index also carries copies of a few extra columns.</td><td data-h="Good at">Queries that need only those columns. They never touch the row.</td><td data-h="Pays with">More disk space, and every change to those columns is written twice.</td></tr></tbody></table></div>
+      <div class="walk"><h3>One query, three designs</h3><p>"Names of all items from Brandt", with three matching rows.</p><ol><li><b>Heap.</b> Find Brandt in the supplier index, get three locations, make three jumps into the heap.</li><li><b>Clustered.</b> Find Brandt, get three IDs, look up three IDs in the primary key index.</li><li><b>Covering.</b> Find Brandt, and the names are right there. Done.</li></ol></div>
+      <aside class="vein"><h3>Two habits of Postgres<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Every update in Postgres writes a new version of the row and leaves the old one for <code>VACUUM</code>. If the new version fits on the same page and no indexed column changed, it can skip updating the indexes. That is called a HOT update, and it is a good reason not to index columns that change all the time.</p><p>To make a covering index, write <code>CREATE INDEX ON items (supplier) INCLUDE (price)</code>. In a query plan, <code>Index Only Scan</code> tells you that it worked.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>An index entry leads to the row itself, to its location in a heap, or to its primary key. A covering index copies a few columns so the row isn't needed at all, and pays for it on every write.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="mem" data-name="All in memory" data-min="5" data-q="inmem embedded" data-trim="#8a2d1c #dff4f1" aria-labelledby="h-mem">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-mem" tabindex="-1">What if you left the disk out altogether?</h2>
+      <p class="lede">Every trick so far exists because disks are awkward. So why not keep everything in memory? You can, and people do. The questions are what happens when the power goes, and why it is really faster.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-plug"></div>
+      <div class="read">
+        <div><h3>Why anyone puts up with disks</h3><p class="k">Disks remember when the power is off, and a gigabyte on disk costs less than a gigabyte of memory.</p><p>The second reason keeps getting weaker. Memory has become cheap enough, and plenty of business data is small enough, that the whole lot fits in one machine or a few. That is what makes <dfn>in-memory databases</dfn> practical.</p></div>
+        <div><h3>Keeping it safe</h3><p class="k">For a cache, losing everything on restart is fine. For a database it isn't.</p><p>So databases that live in memory use the ideas you already know: a log of changes on disk, a snapshot of everything now and then, or a copy on another machine. Special memory with a battery exists as well. After a restart they load their state back from the disk, or over the network from the copy.</p><p>They still count as in-memory databases, because the disk is only ever written to, never read to answer a query. Those files are handy in their own right, for backups or for inspecting with other tools.</p></div>
+        <div><h3>Faster, for a reason you might not expect</h3><p class="k">The gain isn't that they skip reading the disk.</p><p>Give an ordinary database enough memory, and the operating system keeps its recently used blocks there, so it hardly reads the disk either. The difference is in the form of the data. A disk-based engine has to keep turning its data into pages and back again. An in-memory engine can use plain pointers and structures as they are, and skips all of that work.</p></div>
+        <div><h3>And it can offer more kinds of data</h3><p class="k">Structures that would be painful on disk are simple in memory.</p><p>Redis gives you sets, sorted sets and queues over the network, almost as if they were variables in your program. Laying out a priority queue in disk pages would be a project of its own.</p></div>
+      </div>
+      <div class="tbl"><h3>Names to know</h3><table class="stack-t"><thead><tr><td></td><th scope="col">What it is</th><th scope="col">What happens in a power cut</th></tr></thead><tbody><tr><th scope="row">Memcached</th><td data-h="What it is">A cache and nothing else</td><td data-h="What happens in a power cut">Starts empty, by design</td></tr><tr><th scope="row">Redis, Couchbase</th><td data-h="What it is">In-memory stores that copy writes to disk a moment later, in the background</td><td data-h="What happens in a power cut">The last few writes may be lost</td></tr><tr><th scope="row">VoltDB, SingleStore, Oracle TimesTen</th><td data-h="What it is">Relational databases, with SQL</td><td data-h="What happens in a power cut">Built to keep your data; check the settings you run</td></tr><tr><th scope="row">RAMCloud</th><td data-h="What it is">A key-value store from a research project that uses a log both in memory and on disk</td><td data-h="What happens in a power cut">Built to recover from copies</td></tr></tbody></table></div>
+      <div class="read">
+        <div><h3>A database inside your app</h3><p class="k">Not every database is a server. An embedded engine is a library you call from your own process.</p><figure class="fig" data-fig="inside"><figcaption>The engine does the same work in both. On the right there is no trip to another program.</figcaption></figure><p>There is no network and no separate program to run. You add a library, give it a file name and call it like any other code. That is an <dfn>embedded</dfn> engine. You have probably used one in a test suite or a phone app, where SQLite does this quietly. DuckDB is the same idea built for reports, and RocksDB for keys and values. RocksDB often sits inside a larger database that does have a server.</p></div>
+        <div><h3>When is that right for a backend?</h3><p class="k">When the data fits on one machine and few writes happen at the same moment.</p><p>One case is worth remembering. If you serve many customers whose data never mixes, each can have a small database file of their own. Backing up, moving or deleting one customer is then a file operation. The price is that you can't run a query across all of them.</p><p>Inside, embedded engines use the very same B-trees and LSM-trees. Only the way you talk to them is different.</p></div>
+      </div>
+      <aside class="vein"><h3>Two things to check<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Redis can keep an append-only file, and its default is to sync that file once per second (<code>appendfsync everysec</code>). So about a second of writes is at risk. Know which setting you run before you call Redis your database.</p><p>And K&ugrave;zuDB was archived by its makers in October 2025; others carry it on in forks. Before you embed a library, check who maintains it.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>In-memory databases are quick because they skip disk layouts, not disk reads. To survive a power cut they still write a log, take snapshots or keep a copy elsewhere. Embedded engines bring the same machinery into your own process.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="core" data-name="Drill cores" data-min="5" data-core data-q="colwhy colrow" data-trim="#45bdb6 #9063c0" aria-labelledby="h-core">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-core" tabindex="-1">Why is a report slow when it needs only two columns?</h2>
+      <p class="lede">Underhill also logs every truckload that leaves its pits: 24 columns of dates, weights, drivers and sensor readings, millions of rows. The boss wants tonnes per pit. That is two columns out of 24, and the database reads all of them.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-core"></div>
+      <div class="read">
+        <div><h3>Rows lie flat</h3><p class="k">An app database stores each row in one piece, because an app usually wants the whole row.</p><p>Show a customer, save an order: one row, all its fields, in one read. Document databases do the same with whole documents. For reports this layout is a burden. An index can say which rows belong to last month, but every one of them still arrives with all 24 columns, to be loaded, picked apart and mostly thrown away.</p></div>
+        <div><h3>Columns stand up</h3><p class="k">A column store keeps all the values of one column together, so a query opens only the columns it names.</p><p>Tables of facts, meaning things that happened, such as sales, clicks or truckloads, are often over a hundred columns wide. A typical report touches four or five. With a <dfn>column store</dfn> the rest is never read. That is the main reason analytics databases are quick, ahead of any clever algorithm. It also explains why <code>SELECT *</code> is a bad habit there: it asks for exactly the work this layout avoids.</p></div>
+        <div><h3>Same order everywhere</h3><p class="k">One rule holds it together: every column keeps the rows in the same order.</p><p>The 40th value in each column belongs to the 40th row. There is no need to store a row number with each value, and a full row can be put back together by taking entry 40 from every column. It just takes one read per column, which is why this layout is wrong for an app that shows single records.</p></div>
+        <div><h3>Cut into blocks first</h3><p class="k">Real engines cut the table into groups of rows, and store columns separately inside each group.</p><figure class="fig" data-fig="groups"><figcaption>Tonnes per pit, for March only: 2 of the 32 pieces are read.</figcaption></figure><p>A <dfn>row group</dfn> holds thousands or millions of rows. If each group covers a span of time, a query for last week can skip most groups without opening them. So two savings multiply: only the columns you name, and only the groups that could match.</p></div>
+      </div>
+      <div class="walk"><h3>The arithmetic of one report</h3><p>Tonnes per pit for one month. 200 million truckloads over two years, 24 columns of 8 bytes.</p><ol><li><b>Row store.</b> The whole table is 200 million &times; 192 bytes: about 38 GB.</li><li><b>Two columns only.</b> 200 million &times; 16 bytes: 3.2 GB.</li><li><b>One month of 24.</b> Skip the other row groups: about 130 MB.</li><li><b>Compressed.</b> The next layer shows how that gets several times smaller again.</li></ol></div>
+      <div class="tbl"><h3>Who works this way</h3><table class="stack-t"><thead><tr><td></td><th scope="col">Examples</th></tr></thead><tbody><tr><th scope="row">Cloud warehouses</th><td data-h="Examples">Snowflake, BigQuery and nearly every other one</td></tr><tr><th scope="row">In your own process</th><td data-h="Examples">DuckDB</td></tr><tr><th scope="row">Live product metrics</th><td data-h="Examples">Pinot, Druid</td></tr><tr><th scope="row">Time series</th><td data-h="Examples">TimescaleDB, InfluxDB IOx (the engine inside InfluxDB 3)</td></tr><tr><th scope="row">File formats</th><td data-h="Examples">Parquet, ORC, Lance, Nimble</td></tr><tr><th scope="row">In memory</th><td data-h="Examples">Arrow, and the arrays behind pandas and NumPy</td></tr></tbody></table></div>
+      <details class="dig"><summary>It even works for nested documents</summary><div><p>JSON-like data has lists inside objects inside lists, so it isn't obvious what a "column" would be. Google's Dremel system found a way: treat each path, such as <code>order.items.price</code>, as a column of its own, and store small extra numbers that say where each list and each record begins. Taking documents apart like this is called <dfn>shredding</dfn> or striping. Parquet uses it, which is why you can load JSON into a Parquet file and still read a single nested field cheaply.</p></div></details>
+      <aside class="vein"><h3>Row groups in numbers<small>An intrusion: this goes beyond the chapter</small></h3><div><p>DuckDB puts 122,880 rows in a group by default and stores the smallest and largest value of each column per group. If you filter on day 40 and a group spans days 1 to 9, it is skipped. You get this without creating an index, and it works far better if the data is roughly sorted by the column you filter on.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Row stores suit apps that want whole records. Column stores suit reports that want a few fields from very many records, because untouched columns are never read.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="press" data-name="Under pressure" data-min="6" data-q="bitmaps sortcol bulk" data-trim="#54397a #f09aa0" aria-labelledby="h-press">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-press" tabindex="-1">How do a billion values fit on a sticky note?</h2>
+      <p class="lede">Look along a drill core and you see bands: the same material for a long stretch, then something else. Columns look like that too, and the longer the bands, the smaller they press.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-press"></div>
+      <div class="read">
+        <div><h3>Runs shrink to almost nothing</h3><p class="k">Store "Aldur, 91 times" instead of writing Aldur 91 times.</p><p>This is <dfn>run-length encoding</dfn>. It works because a column holds one kind of thing, so values repeat, and it works best when equal values sit next to each other. With four pits, a sorted pit column is four runs. It would still be four runs with a billion rows.</p><p>Less data to read also means less to send over the network, and that counts when the files live in cloud storage.</p></div>
+        <div><h3>Sort whole rows</h3><p class="k">You can choose any order for the rows, but you must always move whole rows.</p><p>Rows are tied together only by position. Sort each column on its own and every column becomes tiny, but nobody can tell which weight belongs to which truck any more. The "sorted column by column" setting shows you the nonsense that comes out.</p></div>
+        <div><h3>The first sort column wins</h3><p class="k">The first column gets long runs, the second gets shorter ones, and after that it is nearly random.</p><p>Sort by pit, then by rock, and rock starts over inside each pit. A third column starts over inside each pair. Columns that don't take part in the sort hardly shrink at all this way. Getting the first one or two right is already a big win.</p></div>
+        <div><h3>Pick the order by your questions</h3><p class="k">The sort order is the nearest thing a column store has to choosing an index.</p><p>If reports ask about last month, sort by date first, and the scan can stop after that month. A second column groups the rows within the same date, which helps queries that filter on both. This is the same idea as the sorted files further up, used for a different purpose.</p></div>
+      </div>
+      <div class="bench" id="b-bitmap"></div>
+      <div class="read">
+        <div><h3>Bitmaps: one row of bits per value</h3><p class="k">A column often has few distinct values, even in a huge table.</p><p>Millions of truckloads, six kinds of rock. So make one <dfn>bitmap</dfn> for each kind: one bit per truckload, 1 where the rock is slate and 0 everywhere else. Most of the bits are 0, so bitmaps can be run-length encoded in turn. <dfn>Roaring bitmaps</dfn> do that only where it pays: they look at each stretch and keep whichever form is smaller there.</p></div>
+        <div><h3>Filters become bit arithmetic</h3><p class="k">Processors combine 64 bits in one instruction, so filtering turns into a handful of ORs and ANDs.</p><p>"Chalk or marl" is the OR of two bitmaps from the same column. "Slate from Corrie" is the AND of two bitmaps from different columns. That works because bit 40 means row 40 in both.</p><p>The trick reaches beyond tables, to graphs. Give every airport one bit. One bitmap holds the airports you can reach from Oslo, another the airports with a flight to Lima. AND them, and you have every place where one change of planes gets you there.</p></div>
+        <div><h3>Writing to something pressed</h3><p class="k">Slipping one row into the middle of a sorted, compressed table would mean rewriting every column from there on.</p><p>So column stores write in bulk. New rows collect in memory first, sorted and stored by row. When there are enough of them, they are merged with the column files and written out as new files in one go. That is the LSM idea again, and files that never change suit cloud storage well.</p><p>Queries look at both places and combine the results, so a row you saved a second ago shows up straight away. Snowflake, Vertica, Pinot and Druid all work like this.</p></div>
+        <div><h3>A name that misleads</h3><p class="k">“Wide-column” and “column store” sound alike and mean opposite things on disk.</p><p>HBase and Bigtable are <dfn>wide-column</dfn> databases. The words describe what you may put in a row: thousands of columns if you like, and different ones from the row next door. Now ask this layer’s question instead: which values lie side by side in the file? Those of one row. So they belong with the row stores.</p></div>
+      </div>
+      <aside class="vein"><h3>More ways to press a column<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Run lengths and bitmaps are two of several tricks. <b>Dictionary encoding</b> replaces repeated text by small numbers. <b>Delta encoding</b> stores the difference from the previous value, which is ideal for timestamps. Parquet and DuckDB pick a method for each column by looking at the data, so your part of the job is mostly the sort order.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Few distinct values and long runs make columns tiny. The first sort column shrinks best, and bitmaps turn filters into AND and OR. New rows are gathered in memory and written in bulk.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="ware" data-name="Inside a warehouse" data-min="5" data-q="parts lists" data-trim="#dacbee #45bdb6" aria-labelledby="h-ware">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-ware" tabindex="-1">What is a data warehouse made of?</h2>
+      <p class="lede">A data warehouse speaks SQL just like your app database. Underneath it shares almost nothing with it. Let's take one apart and see which piece does what.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-parts"></div>
+      <div class="tbl"><h3>One warehouse, five layers, all replaceable</h3><ol class="strata">
+          <li style="--c:#f2c230"><b>Query engine</b><span>Reads SQL, plans the work and does it.</span><em>Trino, Presto, DataFusion, Spark</em></li>
+          <li style="--c:#f09aa0"><b>Data catalog</b><span>Knows which tables exist.</span><em>Polaris, Unity Catalog, or the one Iceberg brings along</em></li>
+          <li style="--c:#45bdb6"><b>Table format</b><span>Knows which files make up each table right now.</span><em>Iceberg, Delta</em></li>
+          <li style="--c:#d9a05b"><b>File format</b><span>Lays out the rows of one file as bytes.</span><em>Parquet, ORC, Lance, Nimble</em></li>
+          <li style="--c:#b9c6cf"><b>Object storage</b><span>Keeps the files. Cheap, huge, shared by all.</span><em>S3 and its relatives</em></li></ol></div>
+      <div class="read">
+        <div><h3>Same language, different machine</h3><p class="k">Both accept <code>SELECT</code>, but most vendors now build for one job or the other.</p><p>SQL suits reports well, and there are plenty of tools that write it for you while you click through charts. So warehouses kept the language and changed everything under it.</p><p>You will meet <dfn>HTAP</dfn> on product pages, short for hybrid transactional and analytical processing: one database for both jobs. Before you believe it saves you a system, ask the vendor how the data lies on disk. Often there is a row copy for the app and a column copy for the reports, kept in step for you, so the trade-off in this layer has not gone away. Somebody else is handling it.</p></div>
+        <div><h3>Storage over here, computing over there</h3><p class="k">Cloud warehouses keep the data in object storage and rent processors separately.</p><p>Teradata, Vertica and SAP HANA come from the era of your own hardware, and now sell cloud versions. BigQuery, Redshift and Snowflake were made for the cloud. Because their storage and computing are apart, you can keep ten years of data and pay for a hundred processors for only the five minutes a query runs. They also plug into the services around them, such as loading logs automatically or sharing data with stream and batch processing tools.</p></div>
+        <div><h3>The big box came apart</h3><p class="k">In the open-source world, one system such as Hive used to do everything. Now each piece can come from a different project.</p><p>Trino or Spark can work on Parquet files, organised by Iceberg, listed in a catalog. Because the pieces meet at agreed interfaces, you can swap one without moving the data, and other programs can read the same files directly.</p></div>
+        <div><h3>How do you delete from files that never change?</h3><p class="k">You don't touch the file. You publish a new list.</p><figure class="fig" data-fig="versions"><figcaption>Each row is one version of the list. In version 3, b2 is a copy of file b without the deleted row. The old b stays on disk, so version 2 can still be read.</figcaption></figure><p>A <dfn>table format</dfn> keeps the list of files that make up a table, together with its columns and types. An insert adds a file to the list. A delete swaps one file for a copy without the row, or adds a small file that says which rows to ignore. Either way the result is a new version of the list, which takes effect all at once, so changes can be proper transactions.</p><p>Keep the old lists and you can ask what the table looked like last week. This is called <dfn>time travel</dfn>. Clearing out lists and files that nobody needs any more is part of the format's job as well.</p></div>
+        <div><h3>What a catalog is for</h3><p class="k">A table format knows the files of one table. A data catalog knows the tables.</p><p>Creating, renaming and dropping tables goes through the <dfn>data catalog</dfn>. It usually runs as a small service with a REST API. Once it is separate from the query engine, other tools can use it too: a search page for "which table has the truckloads?", or a check on who may read what.</p></div>
+      </div>
+      <aside class="vein"><h3>Where this has got to<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Polaris, which Snowflake started, became a top-level project of the Apache foundation in February 2026. Iceberg's REST interface for catalogs has become common ground between vendors, so "which catalog?" is less of a trap than it was a few years ago. If you start a new data lake today, that interface is worth asking for.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>A modern warehouse is separate parts over object storage: a query engine, a catalog, a table format and a file format. Storage and computing are rented apart, and tables change by swapping lists of files.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="run" data-name="Running the query" data-min="4" data-q="exec simd" data-trim="#063f3d #f2c230" aria-labelledby="h-run">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-run" tabindex="-1">How do you get through 100 million rows in a second?</h2>
+      <p class="lede">The right files have been found and the right columns are in memory. Now the processor has to go through them, and how the code is shaped makes more difference than you might think. Race three ways of running the same query.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-exec"></div>
+      <div class="read">
+        <div><h3>From SQL to operators</h3><p class="k">A query becomes a plan: a chain of small steps called operators.</p><p>An <dfn>operator</dfn> does one thing, such as filter, join or sum, and hands its result to the next. The planner decides which ones to use, in what order, and on which machines, since one query is often spread over many. Reading less from disk was the first half of being quick. With millions of rows to go through, processor time is the other half.</p></div>
+        <div><h3>The slow way: ask again for every row</h3><p class="k">An interpreter looks at the query plan anew for each row to find out what to do.</p><p>Which column? Compare how? With what? For one row that is nothing. For 100 million rows, the asking takes far longer than the comparing. Two very different cures exist, and both are in wide use.</p></div>
+        <div><h3>Cure one: write a program for this query</h3><p class="k">Query compilation turns the plan into code, compiles it, and runs that.</p><p>The generated code is a plain loop with the conditions written into it, as in the race above. You benefit from the trick every day. When a loop in JavaScript gets hot, the browser stops interpreting it and compiles it on the spot, which is called just-in-time compilation. A warehouse does that to your <code>WHERE</code> clause, usually with a borrowed compiler such as LLVM. Compiling takes time too, so it pays for long scans and not for tiny ones.</p></div>
+        <div><h3>Cure two: hand over a batch at a time</h3><p class="k">Vectorized processing keeps ready-made operators but feeds them thousands of values per call.</p><figure class="fig" data-fig="batch"><figcaption>The same 12 values both times. A question mark is a moment spent finding out what to do.</figcaption></figure><p>An "equals" operator takes a stretch of the rock column and the value slate, and gives back a bitmap. Another does the same with pits. An AND operator takes both bitmaps and returns a third. The question of what to do is asked once per batch, not once per row.</p></div>
+        <div><h3>Why both are quick</h3><p class="k">They fit the way modern processors like to work.</p><ul><li>They read memory in order, so the next values are already in the processor's cache.</li><li>They stay in small, tight loops without function calls, and with few branches for the processor to guess wrong.</li><li>They use several cores, and <dfn>SIMD</dfn> instructions that handle many values at once.</li><li>They can often work on compressed data directly, without unpacking it first.</li></ul></div>
+      </div>
+      <aside class="vein"><h3>You can watch this happen<small>An intrusion: this goes beyond the chapter</small></h3><div><p>In DuckDB, put <code>EXPLAIN ANALYZE</code> in front of a query and you get the plan as a tree of operators, each with the rows it handled and the time it took. It works on batches of 2,048 values by default. Postgres goes row by row. It can compile parts of an expensive query with LLVM, but since version 19 that is switched off unless you turn on the setting <code>jit</code>.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Going row by row wastes the processor on deciding what to do. Compiled queries and batches of column values both avoid that, and both run in tight loops over memory in order.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="cube" data-name="Answers in advance" data-min="4" data-q="viewq cube" data-trim="#d8993a #ffd9a8" aria-labelledby="h-cube">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-cube" tabindex="-1">Why compute the same total a thousand times a day?</h2>
+      <p class="lede">Forty people open the same dashboard every morning. Each time, the warehouse adds up the same millions of rows and gets the same numbers. It could have written them down.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-cube"></div>
+      <div class="read">
+        <div><h3>Two kinds of view</h3><p class="k">A plain view is a saved question. A materialized view is a saved answer.</p><p>A plain <dfn>view</dfn> is only a name for a query. Each time you use it, the database puts the query in its place and runs it. Handy, but not a bit faster. A <dfn>materialized view</dfn> stores the result on disk like a table, so reading it is quick.</p><p>The bill comes when the data underneath changes, since the stored answer is then out of date. Somebody has to update it. That is extra work on writes in return for quick reads, the same bargain as an index.</p></div>
+        <div><h3>Who keeps it up to date?</h3><p class="k">Either you refresh it now and then, or the system updates it with every change.</p><p>In some databases a refresh runs the whole query again, on your schedule, and the view is stale in between. Others adjust the stored result as rows arrive. There are systems, such as one named Materialize, whose whole purpose is to keep views like this current.</p></div>
+        <div><h3>A cube is a grid of totals</h3><p class="k">Choose a few columns to group by, and store a total for every combination.</p><p>Those columns are the <dfn>dimensions</dfn>, and the result is a <dfn>data cube</dfn>, also called an OLAP cube. Ours has two, day and pit. Add up along one side and you have totals per pit; add up along the other and you have totals per day. The corner is everything. Instead of a sum you can store a count, a smallest or a largest value.</p><p>You can add dimensions, and nothing about the method changes, but the grid swells quickly. A year of days and 4 pits is 1,460 cells. Add 14 trucks and it is 20,440. Add 30 drivers and it is 613,200. So people build cubes for the few combinations they really ask about.</p></div>
+        <div><h3>What a cube can't tell you</h3><p class="k">Any detail that wasn't a dimension has been added away.</p><p>"What does a typical load weigh?" has no answer in our cube. To find the middle one you need every single weight, and those went into the sums. The same goes for "which driver?", which was never a dimension at all. That is why a cube sits beside the raw rows and does not replace them: the cube for the questions asked every morning, the raw rows for the ones nobody saw coming.</p></div>
+      </div>
+      <aside class="vein"><h3>Before you buy anything<small>An intrusion: this goes beyond the chapter</small></h3><div><p>If your "analytics" is one slow dashboard on Postgres, try these in order. First, run the report on a read replica, so that it can't hurt your customers. Next, make a materialized view and refresh it every few minutes with <code>REFRESH MATERIALIZED VIEW CONCURRENTLY</code>. After that, try DuckDB over a nightly Parquet export. Many teams never need a fourth step.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Store the answers to common questions and reads become a lookup. In return, every change to the data has to update them, and questions you didn't plan for still need the raw rows.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="many" data-name="Several columns" data-min="6" data-q="concat spatial" data-trim="#a8321f #f3f7f2" aria-labelledby="h-many">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-many" tabindex="-1">How do you search by two things at once?</h2>
+      <p class="lede">A sorted index is one long line. That is perfect for one column. Real questions often have two: this customer and this month, this street corner and everything near it.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-order"></div>
+      <div class="read">
+        <div><h3>Glue the columns together</h3><p class="k">The usual index over several columns joins them into one key, in the order you list them.</p><p>This is a <dfn>concatenated index</dfn>. With (pit, day), all entries for Aldur come first, sorted by day, then all for Brenna, and so on. "Everything from Corrie" is one unbroken stretch. "Corrie on day 5" is one entry.</p><p>"Day 5, any pit" is a different story. Those entries are scattered from end to end, one for each pit, so the order is no help and the whole index would have to be read.</p></div>
+        <div><h3>Order is the whole design decision</h3><p class="k">An index helps from its first column onward, and stops helping after the first range.</p><p>So put the columns you always filter by exactly at the front, and the one you filter by range last. (customer, date) answers "customer 7 in March" well. (date, customer) has to read all of March, for everyone.</p></div>
+      </div>
+      <div class="bench" id="b-map"></div>
+      <div class="read">
+        <div><h3>Why it fails on a map</h3><p class="k">Two ranges at once are more than one line can handle.</p><p>With latitude first, the index narrows things down to a belt right around the planet. Look for a cafe in Lisbon and you also wade through St. Louis in Missouri and Kayseri in Turkey, which lie on the same latitude. Within the belt the points are in order of latitude, so nothing says which ones have the right longitude. Turn the columns around and you get a slice like an orange segment instead, with every city in it from top to bottom.</p></div>
+        <div><h3>Way out one: fold the map into a line</h3><p class="k">A space-filling curve turns two numbers into one that mostly keeps neighbours together.</p><p>Imagine a single thread that visits every square of the map, always finishing one small area before it moves to the next. Number the squares along the thread, and an ordinary B-tree on that number will do. A window on the map becomes a few short stretches of thread. That is the <dfn>space-filling curve</dfn>.</p></div>
+        <div><h3>Way out two: an index made for space</h3><p class="k">An R-tree groups nearby points into boxes, and boxes into bigger boxes.</p><p>If a box doesn't touch your window, everything in it can be skipped with one look. <dfn class="nb">R-trees</dfn> and Bkd-trees both work on this principle. PostGIS builds its R-trees on a framework in Postgres called GiST. There is a way to avoid special trees altogether. Give every patch of the map a number, store that number as an ordinary column, and put an ordinary index on it. “Near me” becomes “in my patch or the ones that touch it”. Uber published its numbering, H3, and its patches are hexagons.</p></div>
+        <div><h3>Not only for maps</h3><p class="k">Any question with two or more ranges has the same shape.</p><p>Flats between two rents and two sizes. Flights leaving in a certain window under a certain price. With an index on one of the two, you read everything that fits the first range and throw most of it away. An index in two dimensions narrows by both at once.</p></div>
+      </div>
+      <aside class="vein"><h3>A newer escape from column order<small>An intrusion: this goes beyond the chapter</small></h3><div><p>Since version 18, PostgreSQL can <dfn>skip scan</dfn>. With an index on (pit, day) and a filter on day only, it can hop from pit to pit and look up the day in each. That helps when the first column has few distinct values. With thousands of them, order still matters as much as ever.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>A concatenated index only helps from its first column onward, and only one range deep. For ranges in two directions at once, use a spatial index or fold the space into one number.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="words" data-name="Search by words" data-min="5" data-q="inverted fuzzy" data-trim="#3d6fd1 #fbf7c4" aria-labelledby="h-words">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-words" tabindex="-1">How does a search box find words anywhere in the text?</h2>
+      <p class="lede"><code>WHERE description LIKE '%quartz%'</code> works, and it reads every description you have. An index on that column is no help either, because it is sorted by how each text begins. Search needs an index built the other way round.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-text"></div>
+      <div class="read">
+        <div><h3>From words to documents</h3><p class="k">Instead of listing the words in each document, list the documents for each word.</p><p>That is an <dfn>inverted index</dfn>. Each word is a <dfn>term</dfn>, and behind it is its <dfn>postings list</dfn>: the numbers of the documents that contain it. Finding every text with "quartz" is one lookup, however long the texts are.</p></div>
+        <div><h3>Every word is a dimension</h3><p class="k">Searching for two words asks for two conditions at once, just like the map did.</p><p>Picture a table with a yes/no column for every word in the language. A search for "green polished" wants a yes in two of them. There may be hundreds of thousands of such columns, far too many for an R-tree, but each one is nearly all no.</p><p>That makes the postings list a bitmap with few 1s, and two words become one AND. If that sounds familiar, it is the same operation that found slate from Corrie.</p></div>
+        <div><h3>Lucene is an old friend</h3><p class="k">You already know how it saves a new document, because it's the sediment again.</p><p>Lucene is the library that does the work inside Elasticsearch. A new document goes into a small new segment, and small segments are merged into larger ones. That is also why a document may take a second to show up in search. If you'd rather stay in Postgres, ask for a <dfn>GIN</dfn> index on the text column. It can also index what is inside a JSON column.</p></div>
+        <div><h3>Fragments: index every three letters</h3><p class="k">Cut the text into runs of three letters, and you can search for any piece of a word.</p><p>"Slate" contains sla, lat and ate. These are <dfn>trigrams</dfn>, the three-letter case of what are called n-grams. A search for "late" looks up lat and ate, keeps the documents that have both, and checks those. Even regular expressions can be sped up this way. The price is an index that is considerably larger, and pieces shorter than three letters can't use it.</p></div>
+        <div><h3>Typos: count the edits</h3><p class="k">Edit distance is the number of letters you must add, remove or replace to get from one word to another.</p><figure class="fig" data-fig="letters"><figcaption>Someone typed "quarz", and one edit is allowed. Dashed letters are never looked at.</figcaption></figure><p>"Quarz" is one edit from "quartz". Comparing a misspelled word with every term in the index would be slow. Lucene instead keeps its terms as an <dfn>automaton</dfn>, a map of letters and the letters that may follow them, much like a trie. It then follows only those paths that stay within one or two edits, and ignores the rest.</p></div>
+        <div><h3>The part that depends on language</h3><p class="k">Splitting text into words is easy in English and hard elsewhere.</p><p>Chinese, Japanese and Thai don't put spaces between words, so software has to work out where one ends. Word forms vary (mine, mines, mined), and synonyms exist. Handling that well is a field of its own. For most projects, choosing the right language setting in your search engine gets you most of the way.</p></div>
+      </div>
+      <aside class="vein"><h3>Postgres first, search engine later<small>An intrusion: this goes beyond the chapter</small></h3><div><p>For a few hundred thousand documents, Postgres alone goes a long way: a <code>tsvector</code> column with a GIN index for words, and the <code>pg_trgm</code> extension for fragments and typos. A separate search engine earns its keep when you need fine control over ranking, many languages, or filters with counts beside each result. It also means a second copy of the data that you have to keep in step.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>An inverted index leads from each word to the documents that contain it, so two words are an AND of two lists. Trigrams find fragments, and edit distance finds typos.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="near" data-name="Search by meaning" data-min="7" data-q="embed ann" data-trim="#8a6fd0 #f2c230" aria-labelledby="h-near">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-near" tabindex="-1">How do you find "sparkly purple rock" when the page says "amethyst"?</h2>
+      <p class="lede">No word matches and no typo explains it. To connect them, the search has to compare meanings. The trick is to turn meaning into a position, and then look for whatever is close by.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-angle"></div>
+      <div class="read">
+        <div><h3>Meaning as a position</h3><p class="k">An embedding model turns a text into a list of numbers, and similar meanings get nearby positions.</p><p>The list is called a <dfn>vector</dfn>, or a vector embedding. Think of it as coordinates on a map, except that the map has not two directions but often more than a thousand. "Sparkly purple rock" and "amethyst, deep violet" end up close together without sharing a single word. "Roof tile" is far away. No single number means anything you could name. Only the distances matter.</p></div>
+        <div><h3>Where the numbers come from</h3><p class="k">A neural network learned them by reading a great deal of text.</p><p>Early well-known models such as Word2Vec, BERT and GPT worked on text only. Others followed for pictures, sound and video. <dfn>Multimodal</dfn> models put several kinds into the same space, so a photo of a stone can be found with a sentence.</p></div>
+        <div><h3>What happens when you search</h3><p class="k">Your question goes through the same model, and the index looks for its nearest neighbours.</p><p>Two models draw two different maps, and a position on one means nothing on the other. So the question must go through the model that placed the documents. The day you switch to a better one, you place every document again, and that can be the largest part of the bill.</p></div>
+        <div><h3>Two ways to measure close</h3><p class="k">Euclidean distance is the straight line between two points. Cosine similarity compares only the directions.</p><p>With <dfn>Euclidean distance</dfn>, smaller is closer. With <dfn>cosine similarity</dfn>, larger is closer: 1 means the same direction, 0 means unrelated, and -1 means opposite. They can disagree, as you can see by shortening one arrow. Use the one your model was made for; its documentation says which.</p></div>
+      </div>
+      <div class="bench" id="b-near"></div>
+      <div class="read">
+        <div><h3>Flat: compare with everything</h3><p class="k">Always right, and slow once there are many vectors.</p><p>A <dfn>flat index</dfn> stores the vectors as they are and measures the distance to each one. It is the full scan again. Can't an R-tree help? Not here. With hundreds of dimensions there is so much room in every direction that nearly every box touches the search area, and nothing gets skipped.</p></div>
+        <div><h3>IVF: search only the nearest clusters</h3><p class="k">Group the vectors beforehand, and at search time open only the few groups whose centres are closest.</p><p>The name is short for <dfn>inverted file</dfn>. How many groups you open is the number of <dfn>probes</dfn>. The true best match may sit just across a border, in a group you didn't open, so the answer is approximate. More probes make it better and slower.</p></div>
+        <div><h3>HNSW: layers of shortcuts</h3><p class="k">Walk through a network of neighbours, first in long hops, then in short ones.</p><figure class="fig" data-fig="hnsw"><figcaption>The walk starts at the top left. The blue diamond is your question.</figcaption></figure><p>A <dfn>hierarchical navigable small world</dfn> is a stack of graphs. The top one has a few points with long links. Start there, keep moving to whichever neighbour is closer to your target, and when none is, drop down a layer and go on from the same point. Each layer has more points and shorter links. The bottom one has them all. It is quick and very good, and also approximate, since a walk can end in a spot that merely looks best from where you stand.</p></div>
+        <div><h3>Why "nearly right" is good enough</h3><p class="k">The positions themselves are an estimate of meaning, so the third best match is usually fine.</p><p>That is a new kind of deal for a database. A B-tree never misses a row. Here you choose how many misses you accept, and what you get back is speed.</p></div>
+        <div><h3>Where you will use it</h3><p class="k">Search boxes that forgive people for not knowing the right word, and feeding a language model.</p><p>The second is called <dfn>retrieval-augmented generation</dfn>: before the model answers, fetch the passages closest to the question and hand them over with it. Faiss, a library from Facebook, offers many kinds of IVF and HNSW, and pgvector brings both to Postgres.</p></div>
+        <div><h3>Two meanings of "vector"</h3><p class="k">Vectorized processing in a warehouse has nothing to do with this.</p><p>There, a vector is a batch of values going through a processor together. Here, it is a place in space. They share a word and nothing else.</p></div>
+      </div>
+      <div class="walk"><h3>What the shortcut saves</h3><p>One million documents, 1,536 numbers each, 4 bytes per number. The settings are typical, not fixed.</p><ol><li><b>All vectors together:</b> about 6 GB.</li><li><b>Flat.</b> Every question goes through all 6 GB.</li><li><b>IVF</b> with 1,000 clusters and 10 probes. It looks at 1% of them, about 60 MB.</li><li><b>HNSW.</b> A few hundred to a few thousand comparisons, but the links between vectors take up extra memory.</li></ol></div>
+      <aside class="vein"><h3>Starting settings in pgvector<small>An intrusion: this goes beyond the chapter</small></h3><div><p>IVFFlat checks 1 cluster by default (<code>ivfflat.probes</code>) and HNSW keeps 40 candidates (<code>hnsw.ef_search</code>). Build a small test: take a hundred real queries, find the exact answers without an index, and count how many the index also finds. That share is called <dfn>recall</dfn>, and it is the number to watch.</p><p>In practice many teams run word search and meaning search side by side and combine the two lists. Meaning is bad at part numbers and names, and words are good at exactly those.</p></div></aside>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Embeddings turn meaning into position, so search becomes "find the nearest points". Exact search reads everything. IVF and HNSW read a small part and accept a small chance of missing the best match.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="layer" id="rock" data-name="Bedrock" data-min="7" data-core data-q="" data-trim="#d2452f #45bdb6" aria-labelledby="h-rock">
+  <div class="inner">
+    <header class="lh">
+      <p class="depth"></p>
+      <h2 id="h-rock" tabindex="-1">Which engine would you build on?</h2>
+      <p class="lede">Six customers, six workloads. Pick an engine and its settings for each one. The numbers come from a simple cost model, so guesses have consequences, and there is often more than one good answer.</p>
+      <div class="lh-act"></div>
+    </header>
+    <div class="body">
+      <div class="bench" id="b-orders"></div>
+      <div class="tbl"><h3>The whole descent in one table</h3><table class="stack-t"><thead><tr><td></td><th scope="col">App databases</th><th scope="col">Analytics</th></tr></thead><tbody><tr><th scope="row">Requests</th><td data-h="App databases">Very many, each touching a few records</td><td data-h="Analytics">Few, each going through millions of records</td></tr><tr><th scope="row">Rows are found</th><td data-h="App databases">By key: a primary key or a secondary index, kept in order so that ranges work too</td><td data-h="Analytics">By scanning selected columns, skipping whole blocks</td></tr><tr><th scope="row">What hurts</th><td data-h="App databases">Fetching scattered pages from disk, one lookup at a time</td><td data-h="Analytics">The amount of data read, and then processor time</td></tr><tr><th scope="row">Layout</th><td data-h="App databases">Rows together, in a B-tree or an LSM-tree</td><td data-h="Analytics">Columns together, compressed</td></tr><tr><th scope="row">How it gets quick</th><td data-h="App databases">Indexes, caching, Bloom filters</td><td data-h="Analytics">Fewer bytes, compiled or vectorized execution, stored totals</td></tr></tbody></table></div>
+      <div class="read">
+        <div><h3>Two schools, for apps</h3><p class="k">Append and merge, or update in place.</p><p>Ask where the new value goes when a row changes. In the <b>update-in-place</b> school it goes to the page where the old one was, so every key has one address and reads stay short. That is the B-tree, and most likely the database behind your current job. In the <b>log-structured</b> school it goes to the end, and a merge clears out the old value later. Writes stay cheap and reads may have to check several files. That is every LSM engine, Cassandra and RocksDB among them.</p></div>
+        <div><h3>And the specialists</h3><p class="k">When a question has more than one direction, one sorted line isn't enough.</p><p>Spatial indexes handle several ranges at once, inverted indexes handle words, and vector indexes handle meaning. Many general databases offer all three as add-ons, so you often don't need another product.</p></div>
+        <div><h3>What to do with an unfamiliar database</h3><p class="k">Ask four questions and you will understand most of its manual.</p><ul><li>Does it append and merge, or update in place?</li><li>What does it write, and wait for, before it says "saved"?</li><li>Are rows or columns kept together?</li><li>What does each index point at, and what does it cost on a write?</li></ul></div>
+      </div>
+      <div class="fin">
+        <div class="check"></div>
+        <div class="end"><p class="take"><b>Take this up with you</b><span>Start from the workload, not the product. Count what it reads, what it writes and how much it scans, pick the engine whose costs fall where you can afford them, and then let a long test on your own data have the last word.</span></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="tray" id="box" aria-labelledby="box-t"><div class="inner">
+  <h2 id="box-t" tabindex="-1">Your core box</h2>
+  <p>The whole descent on one tray. Two minutes, any time you need it back.</p>
+  <ol class="cores"></ol>
+  <div class="monday">
+    <div><h3>On Monday</h3><ul>
+      <li>Run <code>EXPLAIN ANALYZE</code> on your slowest endpoint's query and look for a full scan on a big table.</li>
+      <li>List the indexes nobody uses. Each one slows every insert.</li>
+      <li>Find out whether your main table's IDs are random or rising.</li>
+      <li>Look up which engine, and which compaction or vacuum settings, your database really runs.</li>
+      <li>If one report hurts the app, move it: a replica, a materialized view, or a column file.</li></ul></div>
+    <div><h3>If an interviewer asks</h3><ul>
+      <li><b>"B-tree or LSM?"</b> Start with the ratio of reads to writes, then range queries, then how steady latency has to be. Finish with "and I would test it with our workload for long enough to include compaction".</li>
+      <li><b>"Why is this write slow?"</b> Count the copies: log, page or flush, merges, plus one for every index.</li>
+      <li><b>"Why is analytics separate?"</b> Few columns of many rows, against all columns of a few rows.</li>
+      <li><b>"How exact is vector search?"</b> Approximate on purpose. Name the knob and how you would measure recall.</li></ul></div>
+  </div>
+  <details><summary>Glossary</summary><dl class="gloss"></dl></details>
+</div></section>
+</main>
+<footer><div class="inner">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <p>Underhill, its pits and its stock are made up. Bench figures come from small models running in this page; they show directions, not the speed of any product.</p>
+  <nav class="row" aria-label="Neighbouring chapters"><a href="../05-encoding-evolution/index.html">Next: Encoding and Evolution</a><a href="../03-data-models/index.html">Previous: Data Models and Query Languages</a></nav>
+  <div class="row"><a href="../../index.html">All chapters</a><a href="#top">Back to the surface</a><button type="button" class="link wipe">Clear my progress</button></div>
+</div></footer>
+<script src="js/engines.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/figures.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/bench-surface.js"></script>
+<script src="js/bench-sediment.js"></script>
+<script src="js/bench-cores.js"></script>
+<script src="js/bench-lookups.js"></script>
+<script src="js/bench-deep.js"></script>
+<script>CL.start();</script>
+</body>
+</html>

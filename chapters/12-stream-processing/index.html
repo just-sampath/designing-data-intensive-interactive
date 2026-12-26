@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Playhead: learn stream processing on a machine that runs on tape</title>
+<meta name="description" content="A hands-on course in stream processing. Record events on tape, crash the readers, rewind them, and learn brokers, logs, change data capture, event time, windows, joins and exactly-once.">
+<meta name="theme-color" content="#0a4b52">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a4b52'/%3E%3Crect y='26' width='64' height='22' fill='%23ffe38a'/%3E%3Cpath d='M36 10h16v12l-8 8-8-8z' fill='%23ff9cc5'/%3E%3Crect x='42' y='24' width='4' height='30' fill='%23ff9cc5'/%3E%3Ccircle cx='17' cy='37' r='6' fill='%23062f35'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Atkinson+Hyperlegible+Next:ital,wght@0,400..800;1,400..800&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="machines.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the lesson</a>
+<header class="bar" id="bar">
+  <a class="bar-home" href="../../index.html" aria-label="All chapters" title="All chapters"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M6 10v10h4.5v-6h3v6H18V10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg></a>
+  <h1 class="brand"><a href="#front">Playhead<span class="vh">, stream processing on tape</span></a></h1>
+  <nav class="strip" aria-label="Parts" id="strip"></nav>
+  <button type="button" class="bar-now" id="openList" aria-haspopup="dialog"><span id="nowText">All parts</span></button>
+  <button type="button" class="bar-sound" id="sound" role="switch" aria-checked="false">Sound <span class="flip-track" aria-hidden="true"><span class="flip-dot"></span></span></button>
+</header>
+<dialog class="list" id="list" aria-label="All parts"></dialog>
+<main id="main" tabindex="-1">
+
+<section class="front view" id="front">
+  <div class="front-top">
+    <div class="front-words">
+      <p class="wordmark" aria-hidden="true">Playhead</p>
+      <p class="front-line">Learn stream processing on a machine that runs on tape.</p>
+      <p class="front-sub">You know queues as “the thing Redis does for background jobs”. This is what comes after: logs you can rewind, databases that broadcast their changes, and counting things correctly while they are still arriving. No system design background needed.</p>
+    </div>
+    <form class="pace" id="pace" aria-label="Choose a pace">
+      <fieldset>
+        <legend>How much time do you have?</legend>
+        <label><input type="radio" name="pace" value="quick"><span><b>Quick pass</b> <em id="quickTime"></em><small>The core of every idea. Leaves out deleting data, uses of streams, and the deeper cuts, and tells you where.</small></span></label>
+        <label><input type="radio" name="pace" value="full" checked><span><b>Full tour</b> <em id="fullTime"></em><small>Everything, at interview depth. Best over a few evenings.</small></span></label>
+      </fieldset>
+      <button type="submit" class="btn btn-main btn-big" id="go">Start</button>
+      <p class="pace-note" id="paceNote">You can change this at any time, and nothing is ever locked.</p>
+    </form>
+  </div>
+  <div class="front-machine" id="frontMachine" role="group" aria-label="Demo tape with two playheads"></div>
+  <div class="front-map" id="map"></div>
+  <div class="front-foot">
+    <p>Your own place in this course works like a consumer offset. It is saved in this browser, you can move it back, and moving it changes nothing on the tape.</p>
+    <p><a class="btn" href="#sheet">Open the cheat sheet</a> <button type="button" class="btn" id="wipe">Rewind my progress to 0</button></p>
+  </div>
+</section>
+
+<section class="chunk view" id="endless" data-title="Data that never ends" data-reel="A">
+  <h2>Some data never finishes arriving</h2>
+  <p class="ask">What changes when your job can’t wait for the end of its input?</p>
+  <div class="grid">
+    <div class="txt w6">
+      <h3>Where do you draw the line?</h3>
+      <p>Say you owe every artist a statement of how often they were played each day. A job starts at midnight, reads the day’s plays, adds them up and stops. That is <b>batch processing</b>. Its input is <b>bounded</b>: it has an end, and all of it is there before the work begins.</p>
+      <p>But midnight is your invention. At 00:01 people go on listening as if nothing had happened. The plays themselves are <b>unbounded</b>. There is no last one, so there is no moment at which you have them all.</p>
+      <p>Cutting them up by day works, and you pay for it in freshness. A play at 00:05 stays invisible for almost 24 hours. Cut every hour and nothing waits longer than an hour. Notice that a faster machine does not help. The slice sets the delay. Give up slices altogether, deal with each play when it comes, and you have <b>stream processing</b>.</p>
+    </div>
+    <div class="txt w6">
+      <h3>The words you need</h3>
+      <dl class="terms">
+        <div><dt>Event</dt><dd>A small record of something that happened, with the time it happened. “Order 5521 was paid at 14:02:09.” It is complete in itself and nobody edits it afterwards. JSON, a line of text and a compact binary format all work.</dd></div>
+        <div><dt>Producer</dt><dd>The program that creates events. Also called a publisher or sender.</dd></div>
+        <div><dt>Consumer</dt><dd>A program that reads them. Also called a subscriber or recipient. One event can have many consumers.</dd></div>
+        <div><dt>Topic</dt><dd>A named stream of related events, such as “payments”. Producers write to it by name and consumers subscribe to it by name.</dd></div>
+      </dl>
+    </div>
+    <p class="txt w12 full">You know other streams already. Standard input in a shell, a TCP connection, a video call, a lazy list that works out each item when you ask for it: all of them hand over data bit by bit. This course is about streams of <em>events</em>, used to store data and move it between systems.</p>
+    <div class="w7 full" data-rig="poll"></div>
+    <div class="txt w5">
+      <h3>Asking for news is wasteful, so let the news come to you</h3>
+      <p>The simplest link between two programs is a table both can reach. One inserts rows, the other looks for rows newer than the last one it handled. That is <b>polling</b>. At one look a day there is nothing wrong with it.</p>
+      <p>Now get impatient. To halve the wait you double the queries, and nearly all the extra ones find nothing. The other way round is cheaper: the consumer is <b>notified</b> when something appears, and is left alone when nothing does.</p>
+      <p>A database can react to a new row with a <b>trigger</b>, a bit of code attached to a table. But it runs as part of somebody’s write and slows that write down, and it was never meant to keep a dozen other systems informed. So people built separate tools for delivering events.</p>
+    </div>
+    <div class="txt w12 full">
+      <h3>One thing you must give up: sorting everything</h3>
+      <p>Try to print an endless list of plays in order of song title. Which title goes on the first line? You can never say, because the next play might be of a song called “Aaa”. Anything that begins with “sort it all” is off the table. That includes the classic way to join two huge files, the <b>sort-merge join</b>: sort both by the same key, then walk through them side by side. The two parts on <a href="#pair">joins</a> show what streams do instead.</p>
+    </div>
+  </div>
+  <p class="take">A stream is input without an end. Handle events as they come, get told about them, and stop relying on ever having seen everything.</p>
+</section>
+
+<section class="chunk view" id="pressure" data-title="When it goes too fast" data-reel="A">
+  <h2>Too fast, or not there at all</h2>
+  <p class="ask">What should happen when events come faster than you can handle them, or when somebody crashes?</p>
+  <div class="grid">
+    <p class="txt w12">A <b>messaging system</b> carries events from producers to consumers and pushes them out as they come. There are dozens. Two questions tell you most of what you need to know about any of them. Here is the first.</p>
+    <div class="w7" data-rig="tank"></div>
+    <div class="txt w5">
+      <h3>Question 1: who pays when the producer is faster?</h3>
+      <dl class="terms">
+        <div><dt>Drop messages</dt><dd>The data pays. A video call does this: it skips a frame and carries on.</dd></div>
+        <div><dt>Buffer them in a queue</dt><dd>The machine that holds the queue pays, until it is full.</dd></div>
+        <div><dt>Backpressure</dt><dd>The producer pays, by standing still. Unix pipes and TCP do this. Their buffer is small, and when it is full the writer has to wait.</dd></div>
+      </dl>
+      <p>A queue is a loan. Fall behind by 1,000 messages of 1 kB every second, and 8 GB of memory is full in a little over two hours. A disk of 1 TB then lasts about eleven days, but it is slower to read back, so you may fall behind even faster. Ask of any system what it does at those two points: does it slow down, refuse messages, or crash?</p>
+    </div>
+    <div class="txt w6">
+      <h3>Question 2: what is gone after a crash?</h3>
+      <p>“Nothing” is an answer you can buy. It is called <b>durability</b>: do not say OK until the message is on disk, or on several machines, or both. Every one of those is a wait, so you pay in speed. Is it worth it? That depends on what a gap does to your answer.</p>
+      <ul>
+        <li><b>A reading that gets replaced.</b> Free spaces in a car park, sent every few seconds. The next message repairs the gap.</li>
+        <li><b>A count or a sum.</b> Nothing repairs it. Lose one ticket sale and the total stays wrong.</li>
+        <li><b>An instruction.</b> “Send the refund.” Somebody is waiting for that.</li>
+      </ul>
+      <p>Losses are also quiet. Lose a fifth of your readings and no chart turns red. It just shows a slow day. So if you drop, count what you drop.</p>
+    </div>
+    <div class="txt w6 full">
+      <h3>The bar that batch jobs set</h3>
+      <p>When a batch task dies, the framework bins whatever it had half written and starts it again. Nobody downstream can tell. A stream job has been showing its output to people for hours by the time it dies, so it cannot simply start over. In <a href="#once">Pull the plug</a> you will see how close it can get.</p>
+    </div>
+    <div class="txt w12 full">
+      <h3>Sending straight from one program to another</h3>
+      <p>The simplest design has nothing in the middle. The producer talks to the consumer over the network.</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">Kinds of direct messaging</caption>
+        <thead><tr><th scope="col">Kind</th><th scope="col">Where you meet it</th><th scope="col">The catch</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Webhooks</th><td>Service B registers a URL with service A, and A calls it on every event. A payment provider telling you a payment went through.</td><td>If your endpoint is down, you depend on the sender retrying.</td></tr>
+          <tr><th scope="row">UDP multicast</th><td>One packet sent to many receivers at once. Stock exchanges publish prices this way, because it is fast.</td><td>UDP sends packets without checking that they arrive. The sender has to keep recent ones, in case someone asks again.</td></tr>
+          <tr><th scope="row">StatsD</th><td>Metrics from every server, over UDP.</td><td>A lost packet is a lost count, so counters are approximate at best.</td></tr>
+          <tr><th scope="row">ZeroMQ, nanomsg</th><td>Libraries that give you publish and subscribe over TCP or multicast, with no server in the middle.</td><td>Your code has to expect lost messages.</td></tr>
+        </tbody></table></div>
+      <p>Follow one event through a bad evening. Your shop calls the courier’s webhook. The courier is restarting, so the call fails, and your code puts the event on a list to try again in a minute. Thirty seconds later you deploy, and the list was in memory. Now nobody has the event, and nobody logged anything alarming. Direct messaging does its job where it was built to, but it needs both ends to stay up.</p>
+    </div>
+    <div class="txt w12">
+      <h3>Put a broker in the middle</h3>
+      <p>A <b>message broker</b>, or message queue, is a server that holds on to messages: a small database that specialises in passing things on. Producers and consumers talk to it and never to each other. Either side can crash, deploy or disappear for a while, and only one place has to be good at remembering. RabbitMQ and Kafka are both brokers, and the next two parts show how different they are. Check two things before you lean on one:</p>
+      <ul>
+        <li><b>What does its OK mean?</b> Only that the broker has the message. In memory, on disk or on three machines: that is a setting, and it decides what a power cut costs you. It never means that a consumer has seen it.</li>
+        <li><b>How old can a message get?</b> The producer moves on at once and the work happens later. This is called <b>asynchronous</b>. Later usually means milliseconds. But most brokers let the queue grow while consumers are slow, so on a bad day it can mean tomorrow.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="take">Ask two things of any messaging system: what happens when consumers fall behind, and what is lost in a crash. A broker moves both problems into one place that is built for them.</p>
+</section>
+
+<section class="chunk view" id="queue" data-title="Hand out and forget" data-reel="A">
+  <h2>Brokers that hand out work and forget it</h2>
+  <p class="ask">What does a classic message queue promise, and where do the surprises hide?</p>
+  <div class="grid">
+    <div class="w8" data-rig="broker"></div>
+    <div class="txt w4">
+      <h3>Acks: tell me when you are done</h3>
+      <p>A consumer can crash at any moment, perhaps with a job half finished. So the broker keeps each message until the consumer sends an <b>acknowledgement</b>, or ack, that says “finished”. No ack before the connection closes or a timeout runs out? The broker gives the message to someone else. That is <b>redelivery</b>.</p>
+      <p>It cannot tell the difference between work that failed and work that succeeded with a lost ack. So a message may be processed twice. Fixing that takes more machinery, or work that is harmless to repeat. We get to both in <a href="#once">Pull the plug</a>.</p>
+    </div>
+    <div class="w7 full" data-rig="split"></div>
+    <div class="txt w5">
+      <h3>Two ways to have many consumers</h3>
+      <p><b>Load balancing.</b> Each message goes to <em>one</em> of the consumers. Three workers resize uploaded photos, and it does not matter which of them gets which. If the pile grows, start a fourth.</p>
+      <p><b>Fan-out.</b> Each message goes to <em>all</em> consumers. An order comes in, and the mailer, the search index and the sales report all have to hear about it. In RabbitMQ you give each of them a queue of its own and bind all three to one exchange, which copies the message into each.</p>
+      <p>You can combine them. Give each system its own <b>consumer group</b>. Every group gets every message, and inside a group one member handles it.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Sharing plus retrying breaks the order</h3>
+      <p>Unplug worker B in the machine above and look at the finished row. The broker handed everything out in order. But the message B was holding had to be handed out again, and by then somebody had moved on to the next. Any queue that both shares and redelivers does this.</p>
+      <p>Does it matter? Take two messages: “set the price to 30”, then “set the price to 25”. Swap them and the shop charges 30. Two thumbnails can be made in any order. If you need the order, use one consumer per queue, and give up the sharing.</p>
+    </div>
+    <div class="txt w6">
+      <h3>One bad message can stop everything</h3>
+      <p>Somebody orders a name badge with an emoji in the name, and the label library crashes on emoji. The worker dies before it can ack, so the broker hands the same order to the next worker, which dies too. Left alone, this goes on all night. With strict ordering the whole queue stands still behind one badge. Without it the others get through, while you keep paying for workers that restart.</p>
+      <p>The cure is a <b>dead letter queue</b>, or DLQ. After a few tries the message is put aside in a queue of its own, and the rest move on. It only helps if somebody looks, so send an alert for the first message in it. Then a person decides: bin the badge, fix the order and send it back, or teach the code about emoji. DLQs come from classic queues. Pulsar and Kafka Streams have them by now, too.</p>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: real defaults</h3><p>In Amazon SQS a message you have not deleted becomes visible to others again after 30 seconds unless you change it. If your job takes 45, healthy work gets done twice. RabbitMQ has queues that are copied to several machines, called quorum queues. Since version 4.0 they give up on a message after 20 failed deliveries by default. If you have not set up dead lettering, the message is simply dropped.</p></div>
+    <div class="txt w12 full">
+      <h3>Couldn’t you just use a table?</h3>
+      <p>People do, and for a few jobs a second it is a sound choice. It helps to know what each one is bad at. Picture a support desk:</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">What a support desk can do with a classic message broker and with a database</caption>
+        <thead><tr><th scope="col">You want to</th><th scope="col">Classic broker</th><th scope="col">Database</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Share tickets among ten people</th><td>Built in</td><td>Possible with row locks. Making it fast takes tuning.</td></tr>
+          <tr><th scope="row">Hear about new tickets at once</th><td>It calls you</td><td>You see the moment you asked about. To learn what changed since, ask again.</td></tr>
+          <tr><th scope="row">Find out where ticket 88 is</th><td>You cannot search. You can only pick topics, by name or by a pattern.</td><td>One query on an index</td></tr>
+          <tr><th scope="row">Come back after a long strike</th><td>It is built for short queues. With a million waiting, many slow down.</td><td>A million rows is an ordinary table</td></tr>
+          <tr><th scope="row">Reread last month’s tickets</th><td>Deleted once they were handled</td><td>There until you delete them</td></tr>
+        </tbody></table></div>
+      <p>The classic style is written down in two standards: <b>JMS</b>, a programming interface for Java, and <b>AMQP</b>, a format for the messages on the wire. <b>RabbitMQ</b> is the one you are most likely to run yourself. ActiveMQ and IBM MQ sit in many older companies, and each big cloud rents out its own. Some can even join a database in one shared transaction. More on that in <a href="#once">Pull the plug</a>.</p>
+      <p>In short, it is a to-do list for machines. Each item is for somebody, once, and nobody goes back to read the ones that are crossed out.</p>
+    </div>
+  </div>
+  <p class="take">A classic broker hands out single messages, waits for acks and deletes what is done. Great for sharing slow, independent jobs. Expect repeats and changed order, and set up a dead letter queue on day one.</p>
+</section>
+
+<section class="chunk view" id="tape" data-title="Keep the tape" data-reel="A">
+  <h2>What if the broker kept everything?</h2>
+  <p class="ask">How can one system store messages like a database and still deliver them like a queue?</p>
+  <div class="grid">
+    <div class="txt w6">
+      <h3>Reading a queue uses it up</h3>
+      <p>Somebody asks which customers were charged twice last month. With a classic broker there is nothing left to ask. Each payment message was deleted moments after its ack. A consumer you add today hears about tomorrow’s payments, and yesterday’s consumer, run again, finds an empty queue.</p>
+      <p>A database would have kept it all, and told nobody about it. A <b>log-based message broker</b> does both. It keeps the messages, and it tells consumers about new ones at once.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Think of a group chat</h3>
+      <p>New messages go at the bottom and nobody reorders the old ones. Everybody has a line that says “unread from here”. You may be 400 messages behind while a colleague is up to date, and neither of you notices the other.</p>
+      <p>That is a <b>log</b>. Not your application’s debug output, but a sequence of records on disk that is only ever added to. Databases have kept such logs on the inside for decades, to survive crashes and to feed their replicas. On our machine the log is a tape. Producers record at the end, and each consumer is a <b>playhead</b> with its own position. The tape is stored once, however many playheads read it, so fan-out needs no extra copies.</p>
+    </div>
+    <div class="w8" data-rig="lanes"></div>
+    <div class="txt w4">
+      <h3>Lanes make it big</h3>
+      <p>One disk is only so fast. So a topic is split into <b>partitions</b> (or shards), our lanes. Each is its own log and can live on its own machine.</p>
+      <p>Every message in a partition gets the next number, its <b>offset</b>. Inside one partition the order is therefore fixed. Between partitions there is no order at all.</p>
+      <p>So put things that must stay in order into the same lane. You do this with a <b>partition key</b>. If the key is the customer ID, everything about one customer lands in one partition.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Consumers get whole lanes, so do the sums first</h3>
+      <p>A consumer group shares a topic by handing out partitions, not messages. Each partition goes to one member, which works through it in order, one message at a time. So you can work out your ceiling on paper.</p>
+      <p>Say a message takes 20 ms. One reader does 50 a second. With 8 partitions that makes 400 a second, and more servers do not change it, because a <b>ninth consumer has no partition to read</b>. And if one message takes a minute, up to 3,000 pile up behind it in that lane. This is called <b>head-of-line blocking</b>.</p>
+      <p class="full">Can’t one partition use several threads? Yes, but think of what you save. Offsets 5, 6, 7 and 8 are in progress and 7 is slow. You may only save “done up to 6”, so after a crash 8 runs again. Two consumers could also read the same partition and take the even and the odd offsets. Both work, and both make the bookkeeping harder than one thread per partition and more partitions.</p>
+    </div>
+    <div class="txt w6 full">
+      <h3>Writing it all to disk, and still fast</h3>
+      <p>Disks hate jumping around. Here nothing jumps: writers add at the end and readers move forward. Spread that over enough machines, and large clusters handle millions of messages a second. Each partition also has copies on other machines, so one dead disk need not lose anything.</p>
+      <p><b>Apache Kafka</b> and <b>Amazon Kinesis</b> are built this way. A service can also be a log inside and a queue outside: with Google Cloud Pub/Sub you tick off messages one at a time, and the numbering stays hidden.</p>
+    </div>
+    <div class="txt w12">
+      <h3>So which one do you pick?</h3>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">When to use a queue and when to use a log</caption>
+        <thead><tr><th scope="col"></th><th scope="col">Queue, such as RabbitMQ or SQS</th><th scope="col">Log, such as Kafka or Kinesis</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Best for</th><td>Slow, independent jobs: resize an image, send an email</td><td>Lots of quick events where order matters</td></tr>
+          <tr><th scope="row">Shares work by</th><td>Message</td><td>Partition</td></tr>
+          <tr><th scope="row">Order</th><td>Breaks when messages are redelivered</td><td>Kept within a partition</td></tr>
+          <tr><th scope="row">After reading</th><td>Message is deleted</td><td>Message stays, and you can read it again</td></tr>
+          <tr><th scope="row">Remembers</th><td>The state of each message</td><td>One number per partition and group</td></tr>
+        </tbody></table></div>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: the line is blurring</h3><p>Kafka 4.2, released in February 2026, made <b>share groups</b> ready for production. Many consumers can take single messages from the same partition and ack them one by one, much like a queue. You trade away the strict order in return.</p></div>
+  </div>
+  <p class="take">A log keeps every message in numbered order, and each consumer only remembers its own position. Order holds within a partition, so the partition key is the most important choice you make.</p>
+</section>
+
+<section class="chunk view" id="replay" data-title="Lose your place, rewind" data-reel="A">
+  <h2>Lose your place, fall behind, rewind</h2>
+  <p class="ask">What does it buy you that a consumer’s entire memory is one number?</p>
+  <div class="grid">
+    <div class="w8" data-rig="reader"></div>
+    <div class="txt w4">
+      <h3>One number instead of a thousand acks</h3>
+      <p>A queue broker has to remember, for every message, who has it and whether they are finished. A log broker remembers one line per group and partition: “search, partition 3, offset 48,210”. Everything before that <b>offset</b> is done, everything from there on is not. Saving it costs so little that you can do it once for a whole batch, and batches are fast.</p>
+      <p>You have just seen the price. After a crash, or when another member of the group takes over the partition, work goes on from the last <em>saved</em> number. Whatever was done since then is done again.</p>
+      <p>Database replicas have worked like this for years. A follower remembers its <b>log sequence number</b>, its place in the leader’s log, so after a broken connection it knows what to ask for. Another name for the same trick.</p>
+    </div>
+    <div class="txt w6">
+      <h3>The tape is long, but it is a loop</h3>
+      <p>No disk holds everything. So the log is kept in pieces called <b>segments</b>, and when a segment gets too old it is deleted or moved to cheaper storage. New pushes out old, as in a <b>ring buffer</b>, only that this one is measured in days.</p>
+      <p>So which of the three answers from <a href="#pressure">When it goes too fast</a> is this? It <em>buffers</em> for as long as the tape lasts. Then it <em>drops</em>, oldest first, and only the reader who was that late loses anything. It never blocks the producer.</p>
+    </div>
+    <div class="w6 full" data-rig="disk"></div>
+    <div class="txt w6">
+      <h3>Who notices a consumer that died on Friday?</h3>
+      <p>It is Monday. The analytics consumer crashed on Friday evening and nobody saw it.</p>
+      <dl class="terms">
+        <div><dt>With a classic queue</dt><dd>Its queue has grown all weekend. The broker is running out of memory, and healthy consumers next to it get slower. Even a consumer you retired on purpose does this, until someone remembers to delete its queue.</dd></div>
+        <div><dt>With a log</dt><dd>Nothing grew. The tape is as long as always and the other readers never noticed. All that is left of the dead one is a saved offset. Restart it and it has a weekend to catch up on.</dd></div>
+      </dl>
+      <p>Keep an eye on <b>consumer lag</b>, the distance between a reader and the end of the log. While it is far smaller than what the tape holds, you have time. For the same reason it is fairly safe to point a test program at a production topic.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Rewinding is the superpower</h3>
+      <p>A release on Tuesday started to round every discount the wrong way. This is the repair:</p>
+      <ol>
+        <li>Fix the code. Give it a new group name, so that it has its own offsets, and a new table to write to.</li>
+        <li>Set the new group’s offsets to Tuesday morning and let it run. The old consumer keeps serving meanwhile.</li>
+        <li>Compare the two tables. Still not right? Throw the new one away and go back to step 1.</li>
+        <li>Point your pages at the new table.</li>
+      </ol>
+      <p>This works because reading never changes the log. Batch jobs have the same comfort: the input survives every mistake you make with it. One warning: <b>a replay repeats side effects</b>. If the consumer sends emails, switch that off first.</p>
+      <pre class="full"><code>kafka-consumer-groups.sh \
+  --bootstrap-server broker:9092 \
+  --group totals-v2 --topic payments \
+  --reset-offsets --execute \
+  --to-datetime 2026-03-10T06:00:00.000</code></pre>
+    </div>
+    <div class="txt w12 full">
+      <h3>Tape in the cloud</h3>
+      <p>Think of a recording studio. This week’s reels are on the shelf by the machine and last year’s are in a warehouse across town. Nobody minds the drive, because nobody asks often. Brokers do the same with old segments and <b>object storage</b> such as S3, and call it <b>tiered storage</b>. Some, such as WarpStream, have cleared the shelf completely: every message goes straight to the warehouse. Their brokers are easy to replace, and each write takes longer.</p>
+      <p>There is a bonus. Store the messages as tables in an open format such as Iceberg, and a data warehouse can query them where they are, without loading a copy.</p>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: numbers to remember</h3><p>Kafka keeps messages for 7 days unless you change it. Alert on lag measured in <em>time</em>, not in messages. “We are 40 minutes behind and keep 7 days” tells you how worried to be. “We are 2 million messages behind” does not.</p></div>
+  </div>
+  <p class="take">A consumer’s state is one offset. Save it rarely and you repeat more after a crash. Move it back and you can reprocess history with better code, without disturbing anyone.</p>
+</section>
+
+<section class="chunk view" id="race" data-title="Two copies that disagree" data-reel="B">
+  <h2>Two copies of the truth will drift apart</h2>
+  <p class="ask">Why is “save it here, then tell the other system” a bug waiting to happen?</p>
+  <div class="grid">
+    <p class="txt w12">A rehearsal studio opens its doors with badges. The office keeps its members in a database. The door lock keeps a list of its own, because it has to decide in half a second. Your app is built the same way as soon as it has a database and a Redis cache, a search index or a warehouse: one fact, stored in several places. The obvious way to keep them equal is to have your code tell each of them. That is called a <b>dual write</b>.</p>
+    <div class="w8" data-rig="race"></div>
+    <div class="txt w4">
+      <h3>No error, wrong door</h3>
+      <p>In a bad run every message was delivered, and still the two systems ended up with different answers, for good. Nobody finds out until someone stands at the door. To even notice that two writes crossed, a system has to keep track of versions. Some databases do that with <b>version vectors</b>. A door lock does not.</p>
+      <h3>Rare is not never</h3>
+      <p>With the settings you started with, fewer than one morning in a hundred goes wrong. That is rare enough to pass every test. A busy system gets ten thousand chances before lunch.</p>
+      <h3>Half a write</h3>
+      <p>Losing a message does the same damage without a race. Getting two separate systems to succeed or fail <em>together</em> is known as <b>atomic commit</b>. It can be done, at a price few teams want to pay on every write.</p>
+    </div>
+    <div class="txt w6">
+      <h3>The cure: one of them decides the order</h3>
+      <p>Two systems, two opinions about what came first. Replicas inside one database do not have this quarrel. One node, the <b>leader</b>, puts all writes into a numbered list, the <b>replication log</b>, and the others follow the list.</p>
+      <p>Why is that enough? Start with equal copies. Give each the same changes in the same order. Make sure a change has the same effect everywhere. Then they cannot help ending up equal. This is <b>state machine replication</b>, and it is why logs turn up in so many places. A dual write has no such list. It has two leaders that do not talk.</p>
+    </div>
+    <div class="txt w6">
+      <h3>So let the door follow</h3>
+      <p>Switch the machine to “it follows the database’s change log” and try to break it again. Whatever order the database settles on, the door copies it. If a change gets lost on the way, the door asks for it again, because its offset has not moved.</p>
+      <p>Look at what the door has become: a consumer. And a replication log is a stream of events, one for every write. Your database has been a producer all along. The next part is about getting at that stream.</p>
+      <p class="full">The old-fashioned cure is to copy the whole database across every night. It repairs every mistake, but a badge stolen at noon opens doors until midnight.</p>
+    </div>
+  </div>
+  <p class="take">Never let your application write the same fact to two systems. Let one system decide the order, and let the others follow its log.</p>
+</section>
+
+<section class="chunk view" id="cdc" data-title="Tap the database" data-reel="B">
+  <h2>Tapping the database’s own tape</h2>
+  <p class="ask">How do you turn an ordinary Postgres or MySQL into a stream that other systems can follow?</p>
+  <div class="grid">
+    <div class="txt w6">
+      <h3>A database that says what it did</h3>
+      <p><b>Change data capture</b>, or CDC, turns every write to a database into an event that others can follow. You change a price in the usual way. Out comes something like this:</p>
+      <pre><code>{ "op": "u",
+  "before": { "id": 12, "price": 90 },
+  "after":  { "id": 12, "price": 85 },
+  "source": { "table": "pedals",
+              "lsn": 2044871 } }</code></pre>
+      <p>The search index takes <code>after</code>, stores it under id 12, and is up to date. The cache and the warehouse do the same with the same event. These are <b>derived data systems</b>: lose one, and you can build it again from the source. Because all of them need the changes in order, a log-based broker is a good way to carry them.</p>
+      <p>CDC is <b>asynchronous</b>. The database commits without waiting for anyone. That keeps it fast, and it means that followers run a little behind, just like read replicas.</p>
+    </div>
+    <div class="txt w6 full">
+      <h3>The tools</h3>
+      <p>Reading a replication log used to mean reverse engineering, because databases wrote it for their own replicas only. Most now offer a <strong>logical log</strong>, which talks about rows instead of bytes on disk, and tools do the rest:</p>
+      <ul>
+        <li><b>Debezium</b> is the usual starting point. It is open source, and it hands you a change from MySQL and a change from Postgres in one and the same JSON shape: the row before, the row after, and where in the log it stood.</li>
+        <li><b>Kafka Connect</b> runs connectors like Debezium’s and carries data in and out of Kafka.</li>
+        <li>Made for one database: <b>Maxwell</b> for MySQL, <b>GoldenGate</b> for Oracle, <b>pgcapture</b> for Postgres. Clouds rent it out, too, such as Google’s <b>Datastream</b>.</li>
+      </ul>
+      <p>One thing stays delicate with all of them: somebody alters the table while others are following it.</p>
+    </div>
+    <div class="w8" data-rig="splice"></div>
+    <div class="txt w4">
+      <h3>Start with a snapshot, and note where it was taken</h3>
+      <p>Say you sell 40,000 products, and the change log reaches back a week. In that week 900 of them changed. A new search index that only reads the log would know 900 products.</p>
+      <p>So it starts from a <b>consistent snapshot</b>, a copy of the whole database at one moment, and then follows the log. The two only fit together if you know <b>which offset that moment belongs to</b>. Lose that number and you are guessing, as the machine shows.</p>
+      <p class="full">Some tools do all of this for you and others leave it to you. Debezium can copy the table in small chunks while changes keep flowing, with a method called DBLog that came from Netflix.</p>
+    </div>
+    <div class="w8" data-rig="squash"></div>
+    <div class="txt w4">
+      <h3>Log compaction: throw away what is outdated, not what is old</h3>
+      <p>Cutting the log off after a week forgets products. <b>Log compaction</b> cuts differently. Give every change a key, such as the product ID, and the complete new value. Then of a hundred prices for one pedal only the last one matters, and the broker can clear out the other 99 in the background.</p>
+      <p>To delete a product, write its key with no value. That marker is called a <b>tombstone</b>.</p>
+      <p>A new consumer can now start at offset 0 and end up with the latest value of every key. It may pass a few older ones that have not been cleaned up yet, which does no harm. No snapshot needed. Kafka offers this per topic, and it turns the broker into a place where data can <em>live</em>.</p>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: when a follower is away too long</h3><p>Kafka keeps a tombstone for 24 hours by default after compaction. A follower that was offline for longer never hears about the deletion and keeps the row for ever, so rebuild it from offset 0 into an empty store.</p><p>Postgres has the opposite problem. It keeps its log until every registered follower has read it. If your CDC tool is down for days, that log can fill the database’s own disk and stop all writes. Set <code>max_slot_wal_keep_size</code>, and alert on it.</p></div>
+    <div class="txt w12 full">
+      <h3>Who do you follow when nobody leads?</h3>
+      <p>In Cassandra any replica may take a write, and the write counts once enough of them have it. Two readers who ask different replicas can briefly see different things. So there is no official list of changes to hand out. Its CDC gives you the raw log of each node, with the same write turning up in several of them. Removing the repeats and settling on an order is your job.</p>
+    </div>
+  </div>
+  <p class="take">CDC makes the database the leader and everything else a follower. Begin with a snapshot at a known offset, or read a compacted log from 0.</p>
+</section>
+
+<section class="chunk view" id="outbox" data-title="Your table goes public" data-reel="B">
+  <h2>Your table just went public</h2>
+  <p class="ask">What breaks when other teams follow your database’s changes?</p>
+  <div class="grid">
+    <div class="w7" data-rig="contract"></div>
+    <div class="txt w5">
+      <h3>You renamed a column. Who was reading it?</h3>
+      <p>Inside one service that is ten minutes of work. Change the code, run the migration, done. Everybody else goes through your API and never sees your tables. CDC opens a side door. Whoever follows the stream reads your columns by name, and you may never have met them.</p>
+      <p>Nightly exports have the same weakness, but there a mistake costs somebody a report. Behind a live stream there may be a checkout page.</p>
+      <p>There are two ways to sleep well. Agree on what others may count on, and have a machine check it before every release: a <b>data contract</b>. Or publish something other than your tables: an <b>outbox</b>.</p>
+    </div>
+    <div class="txt w7">
+      <h3>The outbox pattern</h3>
+      <p>Add a table whose only purpose is to be read by others. When you save an order, insert a row into it <em>in the same transaction</em>, in a shape that suits your readers. CDC follows only this table, and you can rearrange the others as you like.</p>
+      <pre><code>BEGIN;
+UPDATE orders SET status = 'paid'
+  WHERE id = 88;
+INSERT INTO outbox (topic, key, body)
+  VALUES ('order-paid', 88,
+          '{"total": 42.50}');
+COMMIT;</code></pre>
+    </div>
+    <div class="txt w5">
+      <h3>What the outbox costs</h3>
+      <p>Didn’t we just ban writing things twice? The ban is on two <em>systems</em>. These two rows are in one database, so an ordinary transaction ties them together: both or neither.</p>
+      <ul>
+        <li><b>You maintain a translation</b> from your tables to the outbox, for as long as anyone reads it.</li>
+        <li><b>The database writes more.</b> Each change is now two rows, and a busy system will feel that.</li>
+      </ul>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: an outbox that stays empty</h3><p>An outbox grows until something cleans it up. With CDC you can insert the row and delete it again in the same transaction. The table stays empty, but the log has recorded the insert, and the log is what Debezium reads. Its outbox router skips the delete.</p></div>
+  </div>
+  <p class="take">With CDC, your table layout is a promise to strangers. Check changes against a contract, or publish an outbox that you fill in the same transaction.</p>
+</section>
+
+<section class="chunk view" id="mixdown" data-title="Events first" data-reel="B">
+  <h2>State is just the mixdown</h2>
+  <p class="ask">What if you stored what happened, and worked out the current state from that?</p>
+  <div class="grid">
+    <div class="w8" data-rig="mixdown"></div>
+    <div class="txt w4">
+      <h3>Keep the bars and you get the line for free</h3>
+      <p>Look at the chart on the machine. The bars are what happened: deliveries, sales, returns. The line is what you have on the shelf. Add up the bars and you get the line.</p>
+      <p>Most programs only store the end of the line, with something like <code>UPDATE stock SET count = 4</code>. That is quick to read, and the bars are gone. Store the bars instead and nothing is lost, since the count can be worked out again at any time. Seen like this, the log is the data and the table is a stored sum. In a studio you would say that the tracks are the recording, and the stereo file is just one mixdown.</p>
+      <p>In maths terms the state is the <b>integral</b> of the changes, and the changes are its <b>derivative</b>. It is a comparison, so don’t expect every rule of calculus to carry over. A compacted log sits halfway: still a log, but only the last value of each key is left.</p>
+    </div>
+    <div class="txt w12">
+      <h3>Event sourcing and CDC are cousins</h3>
+      <p>Building an application on this idea is called <b>event sourcing</b>: the code writes events to an append-only log, and the log is the official record.</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">Change data capture compared with event sourcing</caption>
+        <thead><tr><th scope="col"></th><th scope="col">Change data capture</th><th scope="col">Event sourcing</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">An event says</th><td>“Row 88 now looks like this”</td><td>“The customer cancelled because it was late”</td></tr>
+          <tr><th scope="row">Your code</th><td>Updates and deletes rows as usual, and may not know about it</td><td>Is designed around events from the start</td></tr>
+          <tr><th scope="row">Level</th><td>Low, taken from the database’s log</td><td>High, in the language of the business</td></tr>
+          <tr><th scope="row">Compaction</th><td>Fine, a newer row replaces an older one</td><td>Not possible, every event still counts</td></tr>
+          <tr><th scope="row">Adopting it</th><td>Bolt it onto what you have</td><td>A big change to how you build</td></tr>
+        </tbody></table></div>
+      <p>Event-sourced systems often save a <b>snapshot</b> of the state from time to time, so they need not replay years of events after a restart. That is only for speed. The events remain the truth.</p>
+    </div>
+    <div class="txt w12">
+      <h3>Four questions a table can’t answer</h3>
+      <p>Your bank never rubs out a wrong payment. It adds a line that takes it back, and your balance is the sum of the lines. This is what the same habit buys a pedal shop:</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">Questions, and what a stock table and an event log can say about them</caption>
+        <thead><tr><th scope="col">Somebody asks</th><th scope="col">The stock table says</th><th scope="col">The event log says</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Why did the site show 40 fuzz pedals on Monday?</th><td>There are 4</td><td>“Delivered 40”, typed by hand. Then on Tuesday “corrected by −36”.</td></tr>
+          <tr><th scope="row">What did Friday’s bad release break?</th><td>The wrong numbers, written over the right ones</td><td>Nothing that matters. Fix the code and add the events up again.</td></tr>
+          <tr><th scope="row">How many did we think we had on 1 March?</th><td>No idea</td><td>Add up everything until 1 March</td></tr>
+          <tr><th scope="row">Which pedal do people regret buying?</th><td>It only knows how many are left</td><td>Every sale, and every return after it</td></tr>
+        </tbody></table></div>
+      <p>Auditors like the first row, developers the second. The last one is easy to miss. An event that was undone still tells you something, and a table that only holds the result has forgotten it.</p>
+    </div>
+  </div>
+  <p class="take">Current state can always be rebuilt from the events, but not the other way round. Keep the events and you can fix mistakes and explain the past.</p>
+</section>
+
+<section class="chunk view" id="views" data-title="One log, many views" data-reel="B">
+  <h2>One log, as many views as you like</h2>
+  <p class="ask">If every page gets its own copy of the data, how do you keep the copies fresh?</p>
+  <div class="grid">
+    <div class="txt w12">
+      <h3>One event, three pages</h3>
+      <p>An artist releases a track. The event is small: who, what, when. Three places want it in three shapes.</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">Three views built from the same event</caption>
+        <thead><tr><th scope="col">Who reads</th><th scope="col">What they ask</th><th scope="col">Best shape</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The artist’s page</th><td>Newest tracks first</td><td>A ready-made list per artist, in Redis</td></tr>
+          <tr><th scope="row">The search box</th><td>Words from the title</td><td>A search index</td></tr>
+          <tr><th scope="row">The label</th><td>Releases per month and country</td><td>Rows in a warehouse</td></tr>
+        </tbody></table></div>
+      <p>One table for all three would suit none of them. With a log in between, you write the event once, in whatever form is easy to write, and a consumer builds each <b>read-optimised view</b>. Keeping the writing side and the reading side apart like this is called <b>CQRS</b>, short for command query responsibility segregation.</p>
+      <p>Views may repeat themselves. The artist’s name can sit on every row of the index, and when it changes, the consumer rewrites those rows. Should you store each fact once (<b>normalise</b>) or copy it to where it is needed? Here you can have both. The log has it once, the views have it everywhere.</p>
+      <p>And a new idea costs little. Start a consumer at offset 0, let it fill a new view, move your readers over when it looks right, and drop the old one. Nobody has to migrate a live table. CDC events work just as well for this. Druid, an analytics database, loads straight from Kafka in this way, and Kafka Connect feeds many others.</p>
+    </div>
+    <div class="w7" data-rig="stale"></div>
+    <div class="txt w5">
+      <h3>The catch: a gap your user will find</h3>
+      <p>Between the append and the view there is a gap, usually of milliseconds. The person most likely to look into it is the one who has just pressed Save. That makes it the main thing to design for when you use CQRS.</p>
+      <p>The machine lets you compare four answers, starting with doing nothing. Updating log and view in one go looks the tidiest, but it ties the two together. You need a transaction across two systems, or every save has to wait for the view. Most teams let the view run behind, and show people their own change from what the browser already knows.</p>
+    </div>
+    <div class="w7 full" data-rig="ivm"></div>
+    <div class="txt w5 full">
+      <h3>How much of the query has to run again?</h3>
+      <p>A <b>materialized view</b> is the stored result of a query. In a loose sense a cache, a search index and event-sourced state are all that. Postgres renews its own with <code>REFRESH MATERIALIZED VIEW</code>, which runs the whole query again. That is a lot of work each time, and the view is out of date in between.</p>
+      <p>Yet one new play leaves most of the answer as it was. How hard it is to <em>adjust</em> depends on the question:</p>
+      <ul>
+        <li><b>A count or a sum:</b> add one to one row. A trigger can do it.</li>
+        <li><b>A maximum:</b> easy, until that row gets deleted. Then you need the runner-up, so you must have kept it.</li>
+        <li><b>A join:</b> one changed row can touch thousands of results.</li>
+      </ul>
+      <p><b>Incremental view maintenance</b> solves this for queries in general. It turns SQL into steps that take in a change and put out a change. In Materialize or RisingWave you write <code>CREATE MATERIALIZED VIEW</code> and never refresh it. Changes from the last moments wait in memory, older ones are folded into files, and a query looks at both. If that sounds like the storage engine of chapter 4, it is much the same idea.</p>
+      <p>Such a view may depend on every event since the beginning, so a job that only looks back five minutes won’t do. Its window never closes. Kafka Streams and ksqlDB manage that with compacted topics.</p>
+    </div>
+    <div class="txt w12 full">
+      <h3>The bonus: less locking</h3>
+      <p>Customer 9 moves house. In tables that means her profile, two open orders and her tax region: four updates, and a transaction so that nobody sees half of them. As an event it is one line, “customer 9 moved to Porto”. One append is either there or it is not.</p>
+      <p>On the other side, split the log and the views by customer, and let one thread work through each partition. No other thread ever touches customer 9, so there is nothing to lock. The log has already decided who goes first. It takes more care once an event concerns two partitions, such as a payment from one customer to another.</p>
+      <p>You use other tools with the same habit. Git adds a new commit and leaves the old one alone. Many databases keep old versions of a row, so that a long report sees one steady picture.</p>
+    </div>
+  </div>
+  <p class="take">Write once, in the simplest form, and derive a view for every question. The views run slightly behind, so decide what a user should see in that gap.</p>
+</section>
+
+<section class="chunk view" id="erase" data-title="Forgetting on purpose" data-reel="B" data-skip="1">
+  <h2>Forgetting, on purpose</h2>
+  <p class="ask">What do you do when someone has the right to be deleted from a log that never deletes?</p>
+  <div class="grid">
+    <div class="w7" data-rig="shred"></div>
+    <div class="txt w5">
+      <h3>Where does Noor’s address live?</h3>
+      <p>Laws such as the GDPR give people a right to have their data corrected or removed. You face the same job when somebody pastes a password into a comment. So where is it?</p>
+      <ul>
+        <li><b>In the log</b>, as an old event. Appending “forget Noor” does not touch it.</li>
+        <li><b>In every replica and view</b> that was built from the log.</li>
+        <li><b>On the disk</b>, even after you delete it. SSDs and many filesystems write new data elsewhere and leave the old in place for a while.</li>
+        <li><b>In backups.</b> They are read-only, which is what makes them good backups.</li>
+      </ul>
+      <p>A few systems let you take scissors to the past. In the database Datomic you ask for an <b>excision</b>, and in Fossil, which keeps versions of code, you <b>shun</b> a file. Both have to be asked for by name, because to such a system it is not a normal thing to do. And it helps only with the first line of the list.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Lose the key, not the data</h3>
+      <p><b>Crypto-shredding</b> saves you the hunt for copies. Encrypt personal data before it goes into the log, and keep the keys in a small store that you <em>can</em> change. To forget Noor, destroy her key. Every copy turns into noise, including the ones you forgot about.</p>
+      <p>The hard part comes before the first event. What does each key cover?</p>
+      <ul>
+        <li><b>One key for everybody:</b> you can forget everybody or nobody.</li>
+        <li><b>One key per person:</b> fits what people ask for. You cannot erase only her address.</li>
+        <li><b>One key per value:</b> forget whatever you like, and look after as many keys as values.</li>
+      </ul>
+      <p>So the problem has moved more than it has gone. Now the key store must never leak, and must really delete. <b>Puncturable encryption</b> would let one key lose its power over chosen items only, but it is not in common use yet.</p>
+    </div>
+    <div class="txt w6">
+      <h3>When history outgrows the data</h3>
+      <p>Keeping everything is cheap if you mostly add. It is not if you keep rewriting the same rows. Take ten thousand scooters that each report 100 bytes a second. Where they are now fits in 1 MB. The history grows by 86 GB a day. From then on your system is only as healthy as its compaction and clean-up.</p>
+      <h3>Be careful with the word “deleted”</h3>
+      <p>You can make data very hard to get back. Showing that no copy is left anywhere is another matter, and few systems can. Take that as a reason to promise precisely, not as an excuse to skip it.</p>
+    </div>
+  </div>
+  <p class="take">An append-only log needs a plan for deletion before the first record is written. Encrypting per person and destroying the key is the most practical one.</p>
+</section>
+
+<section class="chunk view" id="uses" data-title="What streams are for" data-reel="C" data-skip="1">
+  <h2>What people do with a stream</h2>
+  <p class="ask">Once events are flowing, what kinds of jobs run on them?</p>
+  <div class="grid">
+    <div class="txt w12">
+      <h3>Where does the output go?</h3>
+      <p>Into a store, to a person, or into another stream. Keeping a <a href="#views">stored view</a> fresh is the first kind, and you know it already. An alert on a phone or a live dashboard is the second. The third is how bigger things get built. One program cleans up the plays, the next groups them into visits, a third picks out the odd ones. Each of them is called an <b>operator</b> or a <b>job</b>. It leaves its input alone and appends to its output, so you can chain them into a pipeline.</p>
+      <p>Filtering, reshaping and splitting the work over partitions are the same as in batch. One thing is not: this job never finishes. When a machine dies in its third year, “start again from the beginning” is no longer an answer.</p>
+    </div>
+    <div class="w7" data-rig="trap"></div>
+    <div class="txt w5">
+      <h3>Spotting patterns</h3>
+      <p>Some things only mean trouble in combination. One warm reading from a freezer is an open door. Five rising ones in a row, with no “door opened” before them, are a broken freezer, and somebody should hear about it before the ice cream does. Fraud teams, trading floors, factories and armies have watched streams in this way since long before “streaming” was a product.</p>
+      <p><b>Complex event processing</b>, or CEP, does it with rules. You write the pattern down, often in something like SQL. The engine turns it into a small state machine, like the one here. When the last step falls into place, it sends out a <em>complex event</em> that says what it saw.</p>
+      <p>It is a database turned inside out: <b>the question stays put and the data walks past</b>. Some engines are made only for this. Apama, for example, grew up watching trades for banks. Today you can also write such a pattern in Flink’s SQL.</p>
+    </div>
+    <div class="w7" data-rig="guests"></div>
+    <div class="txt w5">
+      <h3>Measuring</h3>
+      <p><b>Stream analytics</b> does not hunt for one sequence. It boils a great many events down to a number. A radio station might ask how many people are listening, how long they stay on average, how long the most patient 1% stay, and whether that is normal for a Tuesday night. Each question needs a stretch of time to look at, called a <b>window</b>. Windows get a <a href="#windows">part of their own</a>.</p>
+      <p>To save memory, some jobs use algorithms that estimate:</p>
+      <ul>
+        <li>a <b>Bloom filter</b> for “have I seen this one before?”</li>
+        <li><b>HyperLogLog</b> for “how many different ones?”</li>
+        <li>others for “where do the slowest 1% begin?”, a percentile</li>
+      </ul>
+      <p>From this, people conclude that streams are always a bit off. They are not. A stream job counts exactly, unless you ask it to save memory.</p>
+      <p>What would you run it on? If you already have Kafka and a JVM service, <b>Kafka Streams</b> is a library that you add to that service. <b>Flink</b> is a cluster of its own, for the large and complicated cases. <b>Spark Streaming</b> suits a team that already has Spark. The clouds rent out the same thing by the hour, for example Google’s Dataflow. Storm and Samza are older names you may meet in existing systems.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Searching, the other way round</h3>
+      <p>Think of the lost property desk at a festival. You report a black umbrella with a wooden handle. An ordinary search engine would look through what has been handed in, once. But your umbrella turns up tomorrow. So the desk stores your <em>question</em>, and holds every new find against all the open questions. “Tell me when a flat with a balcony comes up” is the same thing. In Elasticsearch you do it with a <b>percolator</b> query: you index the questions and search them with a document.</p>
+      <p>With a hundred thousand open reports, nobody wants to check them all for each glove. So index the <em>questions</em>, for example by their rarest word, and look only at those that could match.</p>
+    </div>
+    <div class="txt w6 full">
+      <h3>Isn’t this just services sending messages?</h3>
+      <p>Services and <b>actors</b> (small programs that talk only by messages) run on events as well. Three questions tell you which world you are in:</p>
+      <ul>
+        <li><b>Could somebody else read this message next week?</b> On a log, yes. Between two actors it is usually gone once it has been read.</li>
+        <li><b>Can it go round in circles?</b> Actors may question each other back and forth. Stream jobs mostly form a line, in which each stream has one job that makes it.</li>
+        <li><b>What is it for?</b> Actors organise running code. Stream processing manages data.</li>
+      </ul>
+      <p>The border is open. Storm can mix user requests into its streams, a feature it calls distributed RPC. And you can process streams with actors, but find out what a crash does first. Many of those frameworks lose the message unless you add retries.</p>
+    </div>
+  </div>
+  <p class="take">Streams feed stores, people or other streams. Whether you spot patterns, measure or search, the question is installed first and the data flows past it.</p>
+</section>
+
+<section class="chunk view" id="clock" data-title="Which clock?" data-reel="C">
+  <h2>Two clocks, and one of them lies</h2>
+  <p class="ask">When you say “the busiest half hour”, whose clock are you reading?</p>
+  <div class="grid">
+    <div class="w8" data-rig="buses"></div>
+    <div class="txt w4">
+      <h3>Event time and processing time</h3>
+      <p><b>Event time</b> is when something happened. <b>Processing time</b> is when your job got round to it. The charts use the same passengers. They only differ in which of the two they file them under.</p>
+      <p>Reading the clock on the wall is less work, and many frameworks offer it. As long as every event arrives within a second, nobody will notice. But a gap can open anywhere. The sender was offline. The broker had a queue. The job was restarting. You are reading old events again. Each of these paints a pattern that never happened.</p>
+    </div>
+    <div class="txt w6 full">
+      <h3>Run it twice, get it twice</h3>
+      <p>Ask a batch job for the busiest night of last year, and it looks at the date in each event. Nobody would file a year of bus rides under the coffee break in which the job ran. So a second run gives the same answer. That is called <b>deterministic</b>, and without it a rerun proves nothing. A stream job that reads the wall clock gives it up, because no two runs have the same timing.</p>
+    </div>
+    <div class="txt w6 full">
+      <h3>Events also swap places</h3>
+      <p>Someone unlocks a rental scooter in a basement and parks it in the sun two minutes later. “Unlocked” goes out over one bar of signal and is retried three times. “Parked” goes through at once. Your job sees a ride end that never began.</p>
+      <p>A person would look at the times and sort it out without thinking. A stream job only does so if you tell it to.</p>
+    </div>
+    <div class="w7 full" data-rig="fix"></div>
+    <div class="txt w5">
+      <h3>And whose clock wrote the timestamp?</h3>
+      <p>A trail camera keeps its pictures until a ranger drives past with a receiver. The time on the picture is the one you want, and it comes from a cheap clock that nobody has set since spring. The receiver’s clock is right, but it only knows when the truck came by. Phones without signal, card readers and cars put you in the same spot, and some phone owners set the clock wrong on purpose.</p>
+      <p>So keep <b>three timestamps</b>: happened and sent, both by the device’s clock, and received, by yours. Sent and received are nearly the same moment on two clocks. Their difference is how wrong the device is, and you can take that off the first one.</p>
+      <p>Two things can spoil it, and you can try both on the machine: a slow transfer, and a clock that changed in between. None of this is special to streams. A batch job reading the same events has the same trouble. It just has it later, when nobody is watching.</p>
+    </div>
+  </div>
+  <p class="take">Group by when things happened, not by when you saw them. And don’t trust a device’s clock until you have measured how wrong it is.</p>
+</section>
+
+<section class="chunk view" id="late" data-title="Stragglers" data-reel="C">
+  <h2>When is a bar finished?</h2>
+  <p class="ask">If late events can always turn up, when do you dare to publish a result?</p>
+  <div class="grid">
+    <p class="txt w12">A screen above the festival gates shows ticket scans per ten seconds. When the number goes over 40, a steward opens another lane. It is 14:00:13. Do you put up the number for the ten seconds that ended at 14:00:10? Most of those scans are in. A few may still sit in a scanner with a bad connection, and you have no way to tell. An event that turns up after its window was closed is a <b>straggler</b>. On this machine, it missed the beat.</p>
+    <div class="w12" data-rig="marks"></div>
+    <div class="txt w6">
+      <h3>The watermark: a line you choose to believe</h3>
+      <p>A <b>watermark</b> is a marker in the stream that says: from here on, expect nothing older than this time. When it passes the end of a window, the window closes and its result goes out.</p>
+      <p>How does anyone know? They mostly don’t. A common recipe is “the newest timestamp I have seen, minus a few seconds”. Those few seconds are your knob. A small one means quick answers and more stragglers. A big one means complete answers, late.</p>
+      <p>A simpler way is a timeout: close the window when nothing has come in for it for a while. It has the same weakness.</p>
+    </div>
+    <div class="txt w6">
+      <h3>What to do with a straggler depends on who is reading</h3>
+      <dl class="terms">
+        <div><dt>The steward: ignore it</dt><dd>Two scans more or less do not open a lane, and the moment has passed anyway. But count what you drop and alert when it jumps. Otherwise a gate can go missing without anyone noticing.</dd></div>
+        <div><dt>The invoice: publish a correction</dt><dd>Send a new total that includes the late scan. Whoever reads it must be able to replace the old value. If they have already added that value into something else, you must first take it back, which is called a <b>retraction</b>.</dd></div>
+      </dl>
+    </div>
+    <div class="txt w12">
+      <h3>The slowest source sets the pace</h3>
+      <p>With several producers, each has its own “nothing older than”. The job has to track each one, and can only be as sure as the least certain of them. So the watermark is the <em>lowest</em> of all. You saw what follows: one silent gate stops everything.</p>
+      <p>Producers coming and going make it harder still. Does silence mean that a gate has closed for the night, or that it has a lot to say later? The job cannot tell, so you have to decide.</p>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: settings you will meet</h3><p>In Flink, “bounded out-of-orderness” is the knob you just turned, <code>withIdleness</code> is the switch for silent sources, and <code>allowedLateness</code>, zero by default, lets a closed window still accept corrections. Kafka Streams makes you state a <em>grace period</em> openly. Its old hidden default of 24 hours surprised so many people that it was deprecated.</p></div>
+  </div>
+  <p class="take">You never know that a window is complete. A watermark is a chosen guess that trades speed for completeness, so also decide what happens to the events that prove it wrong.</p>
+</section>
+
+<section class="chunk view" id="windows" data-title="Slicing time" data-reel="C">
+  <h2>Four ways to slice time</h2>
+  <p class="ask">“Per five minutes” can mean four different things. Which one do you want?</p>
+  <div class="grid">
+    <div class="w8" data-rig="slicer"></div>
+    <div class="txt w4">
+      <h3>Which window for which question</h3>
+      <dl class="terms">
+        <div><dt>Tumbling</dt><dd>“Orders per hour.” Neat slices for reports and bills.</dd></div>
+        <div><dt>Hopping</dt><dd>“Average over the last hour, updated every five minutes.” Smooth lines for dashboards.</dd></div>
+        <div><dt>Sliding</dt><dd>“More than five attempts within any ten minutes.” Catches things a fixed edge would cut in half.</dd></div>
+        <div><dt>Session</dt><dd>“How long was this visit?” Bounded by silence instead of the clock. After 30 quiet minutes, for example, the visit is over.</dd></div>
+      </dl>
+    </div>
+    <div class="txt w6">
+      <h3>Fixed edges can split what belongs together</h3>
+      <p>Draw two events a minute apart, one on each side of a tumbling edge. They land in different slices. Hopping makes that less likely but keeps fixed edges. Only a sliding window asks how far apart two events are, wherever they fall.</p>
+      <p>The names are not used the same way everywhere. Some tools call a hopping window “sliding”. Check what yours means.</p>
+    </div>
+    <div class="txt w6">
+      <h3>What a window has to remember</h3>
+      <p>While a window is open, the job holds some <b>state</b> for it. A count needs one number per window for each thing you count, no matter how many events go into it. A sliding window needs the <em>events themselves</em>, because each one has to leave at its own time. So do the joins in the next part.</p>
+      <p>Work out the size before you ship. At 5,000 events a second and 200 bytes each, a one hour window holds about 3.6 GB. That has to fit in the memory or on the disks of the machines that run the job.</p>
+    </div>
+  </div>
+  <p class="take">Tumbling for reports, hopping for smooth charts, sliding for limits and alerts, sessions for visits. Counters are cheap to keep. Buffered events are not.</p>
+</section>
+
+<section class="chunk view" id="pair" data-title="Two streams meet" data-reel="C">
+  <h2>Matching up two streams</h2>
+  <p class="ask">How do you join two events when the second may be late, or never come?</p>
+  <div class="grid">
+    <div class="w8" data-rig="pair"></div>
+    <div class="txt w4">
+      <h3>A join with a time limit</h3>
+      <p>In SQL a join looks at two complete tables. In a stream, the partner may arrive in two seconds, in a day, or not at all. Thanks to network delays it can even come <em>before</em> the event it belongs to.</p>
+      <p>So you set a limit: match these two if they are at most so far apart. This is a <b>stream–stream join</b>, or window join. Both sides are streams of things that happened, and they share a key, here the payment ID.</p>
+    </div>
+    <div class="txt w6">
+      <h3>How it works inside</h3>
+      <ol>
+        <li>The job keeps an index for each side, by key, with every event still inside the window.</li>
+        <li>An event comes in. Store it in its own index and look in the other one.</li>
+        <li>Found a partner? Emit a match.</li>
+        <li>The window runs out with no partner? Emit “no match”. That is often the most valuable output.</li>
+      </ol>
+      <p>Both sides can be the <em>same</em> stream, for example to spot two logins by one user from different cities. That is a <b>self-join</b>.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Why not just copy the first event into the second?</h3>
+      <p>It is a tempting shortcut: let “bank confirmed” carry all the details of the payment, and skip the join. But then you only hear about payments that <em>were</em> confirmed. The rest leave no trace, and they are the ones you built this for.</p>
+      <p>Every rate has this issue. To say how many newsletters get opened, you also need the ones that nobody opened, or you have nothing to divide by.</p>
+    </div>
+  </div>
+  <p class="take">A stream–stream join remembers recent events from both sides and pairs them by key within a time limit. Choose the limit knowing that longer means more memory and later “no match” answers.</p>
+</section>
+
+<section class="chunk view" id="lookup" data-title="Joining moving tables" data-reel="C">
+  <h2>Joining with things that keep changing</h2>
+  <p class="ask">How does a stream look something up, when the thing it looks up won’t stand still?</p>
+  <div class="grid">
+    <div class="txt w12">
+      <h3>Stream–table join: add details to each event</h3>
+      <p>A support ticket comes in with a customer name, and you want the customer’s plan on it. Adding facts like this is called <b>enriching</b> an event. For ten tickets a day anything works. Suppose there are 50,000 a second:</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">Three ways to look up a customer for each event</caption>
+        <thead><tr><th scope="col">How you look it up</th><th scope="col">Cost</th><th scope="col">How fresh</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Ask the customer database each time</th><td>50,000 network trips a second. Slow, and it may take the database down.</td><td>Current</td></tr>
+          <tr><th scope="row">Load a copy of the table when the job starts</th><td>No network. The copy sits in a hash table in memory, or in an index on the local disk. This is a <b>hash join</b>.</td><td>As old as the job, which may have run for months</td></tr>
+          <tr><th scope="row">Load a copy, then follow the table’s <a href="#cdc">change stream</a></th><td>As fast as the row above</td><td>A moment behind</td></tr>
+        </tbody></table></div>
+      <p>The last row is what stream processors do, and it turns the lookup into a join of two streams: tickets on one side, plan changes on the other. The two sides remember differently. For the plans, you need the latest entry for every customer, even one who last changed plan four years ago. So nothing on that side ever gets too old to matter, only replaced. A ticket is matched as it passes and can then be forgotten.</p>
+    </div>
+    <div class="w7" data-rig="lookup"></div>
+    <div class="txt w5">
+      <h3>“Current” depends on who got there first</h3>
+      <p>Kite upgrades at minute 12 and opens a ticket at minute 13. The two facts travel in different topics. If the ticket is processed first, it gets the old plan. Nothing is broken. There is just <b>no order between topics</b>.</p>
+      <p>So the same input can give different output on each run. And when you replay last year’s tickets, “current plan” means today’s plan, which is plainly wrong. You want the plan <em>as it was then</em>. Think of exchange rates, prices or a person’s department.</p>
+      <p>Data warehouses call this a <b>slowly changing dimension</b>, and there are two fixes. Give each version its own ID and store that ID on the event. The join is then the same every time, but you must keep every version, so that table’s log can’t be compacted. Or copy the value itself into the event, which means <b>denormalising</b> it.</p>
+    </div>
+    <div class="w7 full" data-rig="pager"></div>
+    <div class="txt w5 full">
+      <h3>Table–table join: a query that stays up to date</h3>
+      <p>Here both sides are tables that change, and the output is a stored view of their join. In SQL, the lists on the machine are:</p>
+      <pre><code>SELECT r.engineer, a.id
+FROM open_alerts a
+JOIN rota r ON r.service = a.service</code></pre>
+      <p>Except that nobody runs the query again. A new alert is matched with the rota as it stands. A change of rota is matched with the alerts now open, so they move from one person to another.</p>
+      <p>Remember the integral and derivative? If a join is a product of two tables, then its changes follow the <b>product rule</b> from school: (r·a)′ = r′·a + r·a′. A change on the left meets all of the right, and the other way round. When both change, the job handles one after the other.</p>
+    </div>
+    <div class="txt w12">
+      <h3>The three joins side by side</h3>
+      <div class="scroller"><table class="cmp cmp-wide">
+        <caption class="vh">The three kinds of stream join</caption>
+        <thead><tr><th scope="col">Join</th><th scope="col">Inputs</th><th scope="col">What it remembers</th><th scope="col">Example</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Stream–stream</th><td data-l="Inputs">Two streams of happenings</td><td data-l="Remembers">Recent events of both, within a window</td><td data-l="Example">Payment and confirmation</td></tr>
+          <tr><th scope="row">Stream–table</th><td data-l="Inputs">Happenings and a change log</td><td data-l="Remembers">Latest version of every row</td><td data-l="Example">Ticket and customer plan</td></tr>
+          <tr><th scope="row">Table–table</th><td data-l="Inputs">Two change logs</td><td data-l="Remembers">Latest version of both</td><td data-l="Example">Rota and open alerts</td></tr>
+        </tbody></table></div>
+      <p>Look at the third column. Whatever the kind, one input is turned into memory and the other one asks that memory. Swap the order in which they arrive, and you ask a different memory.</p>
+    </div>
+  </div>
+  <p class="take">Keep a local copy of the table and let its change stream keep it fresh. If the answer must not depend on timing, put the version, or the value itself, into the event.</p>
+</section>
+
+<section class="chunk view" id="once" data-title="Pull the plug" data-reel="D">
+  <h2>Pull the plug, still count right</h2>
+  <p class="ask">How can a job crash halfway through and still end up as if nothing had happened?</p>
+  <div class="grid">
+    <div class="w8" data-rig="plug"></div>
+    <div class="txt w4">
+      <h3>“Exactly once” is about the result</h3>
+      <p>Nobody can promise that an event is <em>handled</em> only once. When a worker dies, its replacement cannot know how far the work got. What you can promise is a <em>result</em> that looks as if each event had counted once. People call that <b>exactly-once</b>. <b>Effectively once</b> says it better.</p>
+      <p>Batch jobs get it almost for nothing. A task hides its output until it has finished, so a failed try leaves no trace. A stream job never finishes. It needs another moment at which to say “this much counts now”. The three fixes below are three ways to choose that moment.</p>
+    </div>
+    <div class="w7 full" data-rig="beat"></div>
+    <div class="txt w5">
+      <h3>Fix 1: save progress and state together</h3>
+      <p>Save the position on the tape and the job’s memory as a pair, and a crash takes both back to the same point. There are two styles:</p>
+      <ul>
+        <li><b>Microbatching</b>, as in Spark Streaming. Treat each second or so of input as a tiny batch job. The machine shows the trade: a quick beat spends its time on overhead, a slow one keeps people waiting. You also get windows you did not ask for, since every batch is a slice of <em>processing</em> time. A longer window has to be carried from batch to batch.</li>
+        <li><b>Checkpointing</b>, as in Flink. Events flow one by one, and now and then a marker called a <b>barrier</b> is dropped into the stream. Each operator saves its state when the barrier reaches it, so all the saves belong to the same point on the tape. No window size is forced on you.</li>
+      </ul>
+      <p>Both stop at the front door. A framework can throw away its own unfinished work. It cannot take back a database write, an email or a message to another broker.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Fix 2: all or nothing</h3>
+      <p>Some things have to become true together: the messages you send on, the rows you write, the job’s own memory, and the new offset. If a crash can fall between two of them, sooner or later it will. So wrap them in one <b>atomic commit</b>, the thing the door lock was missing.</p>
+      <p>Between products of different makers this uses a standard called <b>XA</b>, and it is slow and awkward enough that most teams avoid it. Within one system it is another story. The same software looks after the messages and the state, and can put a few hundred events into one transaction, so each carries only a sliver of the cost. Google Cloud Dataflow, VoltDB and Kafka work this way.</p>
+    </div>
+    <div class="txt w6">
+      <h3>Fix 3: make repeats harmless</h3>
+      <p>An operation is <b>idempotent</b> if doing it twice is the same as doing it once. “Set the price to 90” is. “Add 90” is not.</p>
+      <p>You can often make it so with one extra column. Every Kafka message has an offset that only goes up. Store it with the value you write:</p>
+      <pre><code>UPDATE totals
+SET amount = amount + 90,
+    last_offset = 5120
+WHERE shop = 7
+  AND last_offset &lt; 5120;</code></pre>
+      <p>Run it again and it changes nothing. (Offsets count per partition, so if several partitions feed one row, keep one number for each.) It is cheap and works with ordinary databases. Trident, an add-on for Storm, uses the same idea.</p>
+    </div>
+    <div class="txt w12 full">
+      <h3>The small print on fix 3</h3>
+      <p>The trick with the offset rests on three assumptions. Here is what each one protects you from.</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">What idempotent writes rely on</caption>
+        <thead><tr><th scope="col">It needs</th><th scope="col">Without it</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">The same messages in the same order after a restart. A log gives you that.</th><td>5121 is handled first, then 5120 turns up. It looks like an old one, so it is skipped, and €90 is missing.</td></tr>
+          <tr><th scope="row">Code that is <b>deterministic</b>: no current time, no random numbers</th><td>The first try books the money to shop 7, the second to shop 8. Now both have it.</td></tr>
+          <tr><th scope="row">Only one writer for each value</th><td>A worker that was declared dead was only slow. It wakes up and writes next to its replacement.</td></tr>
+        </tbody></table></div>
+      <p>The last one has a cure of its own, called <b>fencing</b>. Each new worker gets a higher number, and the store turns away writes that carry an old one.</p>
+    </div>
+    <div class="txt w12 full">
+      <h3>Getting your memory back</h3>
+      <p>Counters, windows and join tables live in the job’s state. The machine that held them has just died. Where do you get them from?</p>
+      <div class="scroller"><table class="cmp">
+        <caption class="vh">Ways to recover state</caption>
+        <thead><tr><th scope="col">Approach</th><th scope="col">After a crash</th><th scope="col">The rest of the time</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Read the input again</th><td>Ten minutes of events, read back at five times the normal speed, take two minutes. A year of them won’t do, unless it is a table with a compacted log.</td><td>Costs nothing</td></tr>
+          <tr><th scope="row">Keep it local and save copies</th><td>Fetch the copy: 50 GB at 500 MB/s take 100 seconds</td><td>Fast. Flink writes snapshots to shared storage. Kafka Streams sends each change to a compacted topic.</td></tr>
+          <tr><th scope="row">Do the work on several machines</th><td>A spare is ready at once. VoltDB does this.</td><td>You pay for the work several times</td></tr>
+          <tr><th scope="row">Keep it in a remote database</th><td>Nothing to restore</td><td>A network trip for every event</td></tr>
+        </tbody></table></div>
+      <p>Put your own numbers in before you choose. In some data centres the network answers sooner than a local disk, and then the last row looks a lot better than it does here.</p>
+    </div>
+    <div class="extra w12 full"><h3>Off the tape: the one-line answer for interviews</h3><p>“At-least-once delivery plus idempotent writes.” It covers most real systems. Then name the cases that need more: an outside service without idempotency keys, or a result that depends on the time of day. Payment APIs let you send an <em>idempotency key</em> for this very reason.</p></div>
+  </div>
+  <p class="take">Repeats after a crash are normal. Get the right result by committing state, output and offset together, or by making a repeat change nothing.</p>
+</section>
+
+<section class="chunk view" id="finale" data-title="Gate night" data-reel="D">
+  <h2>Gate night: wire the whole rig</h2>
+  <p class="ask">Can you build one pipeline that survives a real evening?</p>
+  <div class="grid">
+    <div class="txt w12">
+      <p>A festival has four gates and about 190 wristband taps to handle. Things will go wrong, and you know which: <b>gate 3 loses its signal</b> for 35 minutes and keeps its taps until later. <b>Gate 2’s clock is 17 minutes fast.</b> And your <b>processor crashes</b> at minute 150 and is down for eight minutes. Five people have <b>copied wristbands</b>, which show up at two gates within minutes.</p>
+      <p>The organisers want five things: a chart of arrivals per 15 minutes that is accurate and quick enough to act on; every copied wristband caught; a greeting that fits the ticket, including upgrades made today; an exact ledger of bar credit; and the option to rerun the night if a bug turns up tomorrow.</p>
+    </div>
+    <div class="w12" data-rig="patch"></div>
+    <div class="txt w12" id="debrief">
+      <h3>Before you peek</h3>
+      <p>The night is simulated from your wiring, with the same taps each time. If something breaks, the machine tells you why. When all five hold, try breaking one on purpose and predict the message first.</p>
+      <details><summary>Show me the reasoning, one cable at a time</summary>
+        <ul>
+          <li><b>Carry the taps by a partitioned log.</b> Direct calls lose whatever arrives during the crash. A queue survives it, but deletes what it has delivered, so there is nothing to rerun.</li>
+          <li><b>Choose the lane by wristband.</b> To spot a copy, one reader has to see both taps. Lanes by gate make that impossible.</li>
+          <li><b>Trust the scanner’s time, corrected.</b> Processing time moves gate 3’s taps by up to half an hour. Raw scanner time moves gate 2’s by 17 minutes.</li>
+          <li><b>Close after five minutes, then correct.</b> Closing at once loses taps. An hour’s wait makes the chart useless for tonight.</li>
+          <li><b>Look tickets up in a local copy fed by changes.</b> Last night’s copy misses today’s upgrades, and asking the ticket database at every tap loads it at the worst time.</li>
+          <li><b>Store the offset with the credit.</b> The crash replays a handful of taps. With the offset stored, the ledger can tell. This only works on a log, because a work queue has no offsets.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="txt w6">
+      <h3>Say it in an interview</h3>
+      <p>Asked to design live counts, fraud alerts or a feed, walk through the same six cables: how events travel, what the key is, which clock, when windows close, where lookups come from, and what a crash does to the output. Give the trade-off for each. That is most of a good answer.</p>
+    </div>
+    <div class="txt w6">
+      <h3>What to do on Monday</h3>
+      <ul>
+        <li>Find one place where your code writes to two systems. Sketch how one could follow the other.</li>
+        <li>Check that every queue you own has a dead letter queue, and that someone gets the alert.</li>
+        <li>Pick one consumer and ask: what if it handles the same message twice?</li>
+        <li>Look at one dashboard and find out whether it uses event time.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="take">A pipeline is a chain of choices about order, time and repeats. Most designs that fail got one of those three wrong.</p>
+</section>
+
+<section class="sheet view" id="sheet">
+  <h2>Cheat sheet</h2>
+  <p class="ask">Two minutes, everything that matters.</p>
+  <div class="grid sheet-grid">
+    <div class="w4"><h3>Moving events</h3><ul>
+      <li><b>Too fast?</b> Drop, buffer or block the producer.</li>
+      <li><b>Queue</b> (RabbitMQ, SQS): one message at a time, ack, delete. For slow, independent jobs.</li>
+      <li><b>Log</b> (Kafka, Kinesis): keep, number, read in order. For fast, ordered events and replay.</li>
+      <li><b>Order</b> holds only within a partition. Choose the key by what must stay in order.</li>
+      <li><b>Groups</b>: shared inside a group, copied to every group. Partitions cap the members at work.</li>
+      <li><b>Offset saved late</b> means repeats. <b>Saved early</b> means losses.</li>
+      <li><b>DLQ</b> plus an alert, always.</li></ul></div>
+    <div class="w4"><h3>Databases as streams</h3><ul>
+      <li><b>Never dual write.</b> One leader, others follow its log.</li>
+      <li><b>CDC</b>: snapshot at a known offset, then the changes.</li>
+      <li><b>Compaction</b> keeps the newest per key. Fine for CDC, wrong for event sourcing.</li>
+      <li><b>Outbox</b>: business row and event in one transaction.</li>
+      <li><b>Event sourcing</b>: store what happened, derive the state.</li>
+      <li><b>Views lag</b>, so users may miss their own writes for a moment.</li>
+      <li><b>Forget someone</b>: destroy their key.</li>
+      <li><b>Your table is an API</b> once CDC publishes it. Contract, or outbox.</li></ul></div>
+    <div class="w4"><h3>Time</h3><ul>
+      <li><b>Event time</b> for truth, processing time only if delay never matters.</li>
+      <li><b>Watermark</b>: “nothing older is coming”, a tunable guess. The slowest source rules.</li>
+      <li><b>Stragglers</b>: drop and count them, or correct.</li>
+      <li><b>Tumbling</b>: fixed, no overlap. <b>Hopping</b>: fixed, overlapping. <b>Sliding</b>: within X of each other. <b>Session</b>: until it goes quiet.</li>
+      <li><b>Device clock</b>: happened + (received − sent).</li></ul></div>
+    <div class="w4"><h3>Joins</h3><ul>
+      <li><b>Stream–stream</b>: pair within a window. Emit the unmatched too.</li>
+      <li><b>Stream–table</b>: local copy, kept fresh by CDC.</li>
+      <li><b>Table–table</b>: a view kept up to date from both sides.</li>
+      <li><b>No order between topics</b>, so put the version in the event if reruns must agree.</li></ul></div>
+    <div class="w4"><h3>Crashes</h3><ul>
+      <li><b>Exactly once</b> means effectively once.</li>
+      <li><b>Inside</b> the framework: microbatches or checkpoints.</li>
+      <li><b>Outside</b>: transactions, or idempotent writes with the offset stored.</li>
+      <li><b>Idempotence needs</b> the same order, deterministic code, one writer and fencing.</li>
+      <li><b>State</b>: local plus snapshot, changelog topic, or rebuild.</li></ul></div>
+    <div class="w4"><h3>Quick sums</h3><ul>
+      <li>Hours on tape = disk in MB ÷ MB/s ÷ 3,600.</li>
+      <li>Window state = events/s × bytes × seconds.</li>
+      <li>Catch-up time = backlog ÷ (capacity − arrival rate).</li>
+      <li>Partitions ≥ peak rate ÷ rate of one consumer. Then leave room to grow.</li></ul></div>
+  </div>
+  <h3 class="sheet-h">If they ask</h3>
+  <div class="qa">
+    <details><summary>Kafka or RabbitMQ?</summary><p>Ask about the work. Slow, independent tasks that need retries one by one: a queue. High volume, order per key, several readers, or a wish to replay: a log. Many companies run both.</p></details>
+    <details><summary>How do you keep search in sync with the database?</summary><p>Write to the database only. Capture its changes, or an outbox table, into a log keyed by ID. The indexer consumes the log and writes whole documents, so repeats do no harm. To rebuild, read a compacted topic from 0 into a new index and switch over.</p></details>
+    <details><summary>Your consumer is falling behind. What do you check?</summary><p>Is lag growing or steady? One hot partition or all? A slow message or a slow dependency? Then batch the writes, fix the skewed key, or add partitions and consumers. Compare lag in time with how long the topic is kept.</p></details>
+    <details><summary>Does Kafka give you exactly-once?</summary><p>Within Kafka, yes: transactions tie together reading, state and writing. As soon as you write to anything else, you need idempotent writes there, or the offset stored in the same transaction as the data.</p></details>
+    <details><summary>How late is too late?</summary><p>Measure the gap between event time and arrival, take a high percentile, and set the wait there. Then choose: drop and monitor, or correct. The user of the number decides, since billing and trend charts need different answers.</p></details>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <p>Unofficial study companion to Designing Data-Intensive Applications (2nd ed.) by Martin Kleppmann and Chris Riccomini. All explanations, examples and artwork here are original. Read the book for the full treatment.</p>
+  <p><a href="../../index.html">All chapters</a> <a href="#front">Front panel</a> <a href="#sheet">Cheat sheet</a></p>
+  <p>Previous chapter: <a href="../11-batch-processing/index.html">Batch Processing</a></p>
+  <p>Next chapter: <a href="../13-streaming-philosophy/index.html">A Philosophy of Streaming Systems</a></p>
+</footer>
+<script src="sim.js"></script>
+<script src="kit.js"></script>
+<script src="machines-a.js"></script>
+<script src="machines-b.js"></script>
+<script src="machines-c.js"></script>
+<script src="machines-d.js"></script>
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
